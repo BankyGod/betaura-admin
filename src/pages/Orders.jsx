@@ -109,7 +109,7 @@ export default function Orders() {
       }
 
       const map = new Map();
-      [...customSaved, ...backendBets].forEach((item) => {
+      [...backendBets, ...customSaved].forEach((item) => {
         if (item?.id && !map.has(item.id)) {
           map.set(item.id, item);
         }
@@ -165,6 +165,22 @@ export default function Orders() {
         });
       }
 
+      // Sync local storage custom tickets cache if ticket was created locally
+      try {
+        const customTickets = JSON.parse(
+          localStorage.getItem('betaura_admin_custom_tickets') || '[]'
+        );
+        const updatedCustom = customTickets.map((t) =>
+          (t.id === ticket.id || t.ticket_number === ticket.id)
+            ? { ...t, status: 'WON', payout: ticket.payout, settled_payout: ticket.payout }
+            : t
+        );
+        localStorage.setItem(
+          'betaura_admin_custom_tickets',
+          JSON.stringify(updatedCustom)
+        );
+      } catch {}
+
       setMsg(
         `Ticket ${ticket.id} (${ticket.player || 'Player'}) updated from ${ticket.status} → WON (${formatCurrency(
           ticket.payout
@@ -216,6 +232,22 @@ export default function Orders() {
               : [],
         });
       }
+
+      // Sync local storage custom tickets cache if ticket was created locally
+      try {
+        const customTickets = JSON.parse(
+          localStorage.getItem('betaura_admin_custom_tickets') || '[]'
+        );
+        const updatedCustom = customTickets.map((t) =>
+          (t.id === ticket.id || t.ticket_number === ticket.id)
+            ? { ...t, status: 'LOST', payout: 0, settled_payout: 0 }
+            : t
+        );
+        localStorage.setItem(
+          'betaura_admin_custom_tickets',
+          JSON.stringify(updatedCustom)
+        );
+      } catch {}
 
       setMsg(
         `Ticket ${ticket.id} (${ticket.player || 'Player'}) updated to LOST and any prior payout reversed!`

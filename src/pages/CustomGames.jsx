@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Plus,
   Trash2,
@@ -263,48 +263,49 @@ export default function CustomGames() {
     }
   }, [customGames]);
 
-  useEffect(() => {
-    async function fetchLiveApiGames() {
-      try {
-        setLoadingApi(true);
-        const [fixRes, customRes] = await Promise.allSettled([
-          adminApi.getFixtures({ limit: 25 }),
-          adminApi.getCustomGames(),
-        ]);
-        if (fixRes.status === 'fulfilled' && Array.isArray(fixRes.value?.data)) {
-          setApiFixtures(fixRes.value.data);
-        }
-        if (customRes.status === 'fulfilled' && Array.isArray(customRes.value?.data) && customRes.value.data.length > 0) {
-          setCustomGames((prev) => {
-            const map = new Map();
-            prev.forEach((g) => {
-              if (g?.id) map.set(g.id, g);
-            });
-            customRes.value.data.forEach((bg) => {
-              if (!bg || !bg.id) return;
-              if (!map.has(bg.id)) {
-                map.set(bg.id, {
-                  ...bg,
-                  start_time: bg.start_time ? String(bg.start_time).slice(0, 16) : new Date().toISOString().slice(0, 16),
-                  goal_schedule: Array.isArray(bg.goal_schedule) ? bg.goal_schedule : [],
-                  penalty_schedule: Array.isArray(bg.penalty_schedule) ? bg.penalty_schedule : [],
-                  card_schedule: Array.isArray(bg.card_schedule) ? bg.card_schedule : [],
-                  var_schedule: Array.isArray(bg.var_schedule) ? bg.var_schedule : [],
-                  markets: normalizeMarkets(bg.markets),
-                });
-              }
-            });
-            return Array.from(map.values());
-          });
-        }
-      } catch {
-        // ignore
-      } finally {
-        setLoadingApi(false);
+  const fetchCreatedGames = useCallback(async () => {
+    try {
+      setLoadingApi(true);
+      const [fixRes, customRes] = await Promise.allSettled([
+        adminApi.getFixtures({ limit: 25 }),
+        adminApi.getCustomGames(),
+      ]);
+      if (fixRes.status === 'fulfilled' && Array.isArray(fixRes.value?.data)) {
+        setApiFixtures(fixRes.value.data);
       }
+      if (customRes.status === 'fulfilled' && Array.isArray(customRes.value?.data)) {
+        setCustomGames((prev) => {
+          const map = new Map();
+          // Seed with cached games
+          prev.forEach((g) => {
+            if (g?.id) map.set(g.id, g);
+          });
+          // Fresh server database games OVERWRITE local storage
+          customRes.value.data.forEach((bg) => {
+            if (!bg || !bg.id) return;
+            map.set(bg.id, {
+              ...bg,
+              start_time: bg.start_time ? String(bg.start_time).slice(0, 16) : new Date().toISOString().slice(0, 16),
+              goal_schedule: Array.isArray(bg.goal_schedule) ? bg.goal_schedule : [],
+              penalty_schedule: Array.isArray(bg.penalty_schedule) ? bg.penalty_schedule : [],
+              card_schedule: Array.isArray(bg.card_schedule) ? bg.card_schedule : [],
+              var_schedule: Array.isArray(bg.var_schedule) ? bg.var_schedule : [],
+              markets: normalizeMarkets(bg.markets),
+            });
+          });
+          return Array.from(map.values());
+        });
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingApi(false);
     }
-    fetchLiveApiGames();
   }, []);
+
+  useEffect(() => {
+    fetchCreatedGames();
+  }, [fetchCreatedGames]);
 
   function handleAddGoalRow() {
     setGoalSchedule((prev) => [
@@ -679,6 +680,15 @@ export default function CustomGames() {
     try {
       setBusy(true);
       setStatusBanner(`Settling game ${fixtureId} as ${outcome}...`);
+
+      setCustomGames((prev) =>
+        prev.map((g) =>
+          g.id === fixtureId
+            ? { ...g, status: 'FINISHED', forced_outcome: outcome, settled_outcome: outcome }
+            : g
+        )
+      );
+
       const res = await adminApi.forceSettleCustomGame(fixtureId, outcome);
       setStatusBanner(
         res.data?.message || `Successfully settled custom game ${fixtureId} as ${outcome}!`
