@@ -18,6 +18,7 @@ import {
   Minus,
   Zap,
   RotateCcw,
+  XCircle,
 } from 'lucide-react';
 import { adminApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
@@ -542,11 +543,6 @@ export default function CustomGames() {
   async function handleSaveCustomGame(e) {
     e.preventDefault();
     if (!homeTeam.trim() || !awayTeam.trim()) return;
-    if (!connectedAcc) {
-      setStatusBanner('Please connect your BetAura account first so created games and slips are linked to your BetAura account.');
-      setConnectModalOpen(true);
-      return;
-    }
 
     const rawCustomId = customGameId.trim().replace(/[^a-zA-Z0-9_-]/g, '');
     const normalizedCustomId = rawCustomId
@@ -652,11 +648,6 @@ export default function CustomGames() {
       setStatusBanner('Only Super Admin or authorized roles can edit a created game.');
       return;
     }
-    if (!connectedAcc) {
-      setStatusBanner('Please connect your BetAura account first to edit games and slips.');
-      setConnectModalOpen(true);
-      return;
-    }
     setEditingId(game.id);
     setCustomGameId(game.id ? String(game.id).replace(/^custom_/, '') : '');
     setHomeTeam(game.home_team);
@@ -675,6 +666,31 @@ export default function CustomGames() {
     setMarkets(normalizeMarkets(game.markets));
     setActiveTab('builder');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function handleForceSettleCustomGame(gameOrId, outcome) {
+    const fixtureId = typeof gameOrId === 'string' ? gameOrId : gameOrId.id;
+    if (!fixtureId) return;
+    const targetLabel = outcome === 'WON' ? 'WON (Winner)' : 'LOST';
+    const confirmed = window.confirm(
+      `Are you sure you want to force-settle all bets on game ${fixtureId} as ${targetLabel}? This will update all tickets and player balances accordingly.`
+    );
+    if (!confirmed) return;
+    try {
+      setBusy(true);
+      setStatusBanner(`Settling game ${fixtureId} as ${outcome}...`);
+      const res = await adminApi.forceSettleCustomGame(fixtureId, outcome);
+      setStatusBanner(
+        res.data?.message || `Successfully settled custom game ${fixtureId} as ${outcome}!`
+      );
+      await fetchCreatedGames();
+    } catch (err) {
+      setStatusBanner(
+        `Failed to settle game: ${err.response?.data?.detail || err.message}`
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function handleDeleteCustomGame(id) {
@@ -771,11 +787,6 @@ export default function CustomGames() {
 
   async function handleCreateMixedTicketSlip(initialStatus = 'WON') {
     if (mixedLegs.length === 0) return;
-    if (!connectedAcc) {
-      setStatusBanner('Please connect your BetAura account first so the official slip is synced to your BetAura account.');
-      setConnectModalOpen(true);
-      return;
-    }
     try {
       setBusy(true);
       const customTId = customTicketOrBookingId.trim().toUpperCase();
@@ -1256,6 +1267,35 @@ export default function CustomGames() {
                 )}
               </div>
             </div>
+
+            {editingId && (
+              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <p className="font-extrabold text-emerald-950">Force Settle Tickets for this Match:</p>
+                  <p className="text-emerald-700 text-[11px]">Directly mark all bet slips placed on this match as WON or LOST.</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleForceSettleCustomGame(editingId, 'WON')}
+                    className="px-3 py-1.5 rounded-lg bg-[#00b074] hover:bg-[#0a873c] text-white font-extrabold flex items-center gap-1 shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Settle as WON</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleForceSettleCustomGame(editingId, 'LOST')}
+                    className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-extrabold flex items-center gap-1 shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>Settle as LOST</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Direct Primary Action: Create Custom Match Button */}
             <button
@@ -1859,14 +1899,34 @@ export default function CustomGames() {
                           <span className="hidden sm:inline">Booking Code</span>
                         </button>
                         {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => handleLoadGameForEdit(g)}
-                            className="p-1.5 rounded-lg bg-white border border-gray-200 text-gray-700 hover:text-[#00b074]"
-                            title="Edit Created Game"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleForceSettleCustomGame(g, 'WON')}
+                              className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1 text-[11px] font-extrabold transition cursor-pointer"
+                              title="Settle all bets on this match as WON"
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              <span className="hidden md:inline">Settle WON</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleForceSettleCustomGame(g, 'LOST')}
+                              className="px-2 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white flex items-center gap-1 text-[11px] font-extrabold transition cursor-pointer"
+                              title="Settle all bets on this match as LOST"
+                            >
+                              <XCircle className="w-3 h-3" />
+                              <span className="hidden md:inline">Settle LOST</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleLoadGameForEdit(g)}
+                              className="p-1.5 rounded-lg bg-white border border-gray-200 text-gray-700 hover:text-[#00b074]"
+                              title="Edit Created Game"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
                         )}
                         <button
                           type="button"

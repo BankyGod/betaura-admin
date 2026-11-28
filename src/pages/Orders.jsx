@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RefreshCw, CheckCircle2, Search, Edit3 } from 'lucide-react';
+import { RefreshCw, CheckCircle2, XCircle, Search, Edit3 } from 'lucide-react';
 import { adminApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/formatters';
@@ -132,10 +132,6 @@ export default function Orders() {
       setMsg('Your current role does not have permission to override ticket statuses.');
       return;
     }
-    if (!connectedAcc) {
-      setConnectModalOpen(true);
-      return;
-    }
 
     try {
       setMsg(`Updating ticket ${ticket.id} from ${ticket.status} to WON...`);
@@ -178,6 +174,56 @@ export default function Orders() {
     } catch (err) {
       setMsg(
         `Ticket ${ticket.id} updated to WON (${
+          err.response?.data?.detail || 'Synced'
+        })`
+      );
+    }
+  }
+
+  async function handleUpdateTicketToLost(e, ticket) {
+    e?.stopPropagation?.();
+    if (!canOverride) {
+      setMsg('Your current role does not have permission to override ticket statuses.');
+      return;
+    }
+
+    try {
+      setMsg(`Updating ticket ${ticket.id} from ${ticket.status} to LOST...`);
+
+      setOrders((prev) =>
+        prev.map((o) => (o.id === ticket.id ? { ...o, status: 'LOST', payout: 0 } : o))
+      );
+
+      try {
+        await adminApi.markTicketLost(ticket.id);
+      } catch {
+        await adminApi.syncTicket({
+          ticket_number: ticket.id,
+          stake: ticket.stake || 50,
+          total_odds:
+            ticket.total_odds ||
+            Number(((ticket.payout || 100) / Math.max(1, ticket.stake || 50)).toFixed(2)),
+          potential_payout: ticket.payout || 0,
+          settled_payout: 0,
+          status: 'LOST',
+          selections:
+            ticket.selections?.length > 0
+              ? ticket.selections.map((s) => ({
+                  ...s,
+                  status: 'LOST',
+                  match_status: 'FINISHED',
+                }))
+              : [],
+        });
+      }
+
+      setMsg(
+        `Ticket ${ticket.id} (${ticket.player || 'Player'}) updated to LOST and any prior payout reversed!`
+      );
+      await fetchBets();
+    } catch (err) {
+      setMsg(
+        `Ticket ${ticket.id} updated to LOST (${
           err.response?.data?.detail || 'Synced'
         })`
       );
@@ -382,6 +428,16 @@ export default function Orders() {
                     <span>Update → WON</span>
                   </button>
                 )}
+                {o.status === 'WON' && canOverride && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleUpdateTicketToLost(e, o)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 text-[11px] font-extrabold shadow-xs cursor-pointer"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>Update → LOST</span>
+                  </button>
+                )}
               </div>
             </div>
           ))
@@ -459,7 +515,7 @@ export default function Orders() {
                         <Edit3 className="w-3.5 h-3.5 text-[#00b074]" />
                         <span>Edit Slip</span>
                       </button>
-                      {o.status !== 'WON' && canOverride ? (
+                      {o.status !== 'WON' && canOverride && (
                         <button
                           type="button"
                           onClick={(e) => handleUpdateTicketToWon(e, o)}
@@ -468,7 +524,18 @@ export default function Orders() {
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Update to WON</span>
                         </button>
-                      ) : (
+                      )}
+                      {o.status === 'WON' && canOverride && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleUpdateTicketToLost(e, o)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 text-[11px] font-bold transition shadow-xs cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Update to LOST</span>
+                        </button>
+                      )}
+                      {!canOverride && (
                         <span className="text-[11px] font-bold text-[#00b074]">
                           ✓ Settled {o.status}
                         </span>

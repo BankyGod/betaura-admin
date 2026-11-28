@@ -90,6 +90,10 @@ export const adminApi = {
       `/api/v1/admin/tickets/${encodeURIComponent(ticketIdentifier)}/mark-won`,
       payload
     ),
+  markTicketLost: (ticketIdentifier) =>
+    apiClient.post(
+      `/api/v1/admin/tickets/${encodeURIComponent(ticketIdentifier)}/mark-lost`
+    ),
   editTicket: (ticketIdentifier, payload) =>
     apiClient.post(
       `/api/v1/admin/tickets/${encodeURIComponent(ticketIdentifier)}/edit`,
@@ -102,6 +106,11 @@ export const adminApi = {
     apiClient.put(`/api/v1/admin/custom-games/${encodeURIComponent(fixtureId)}`, payload),
   deleteCustomGame: (fixtureId) =>
     apiClient.delete(`/api/v1/admin/custom-games/${encodeURIComponent(fixtureId)}`),
+  forceSettleCustomGame: (fixtureId, outcome, scores = {}) =>
+    apiClient.post(
+      `/api/v1/admin/custom-games/${encodeURIComponent(fixtureId)}/force-settle`,
+      { outcome, ...scores }
+    ),
   getSubAdmins: () => apiClient.get('/api/v1/admin/sub-admins'),
   saveSubAdmin: (payload) => apiClient.post('/api/v1/admin/sub-admins', payload),
   deleteSubAdmin: (subId) =>

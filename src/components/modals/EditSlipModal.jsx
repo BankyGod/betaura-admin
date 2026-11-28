@@ -3,6 +3,7 @@ import {
   X,
   Edit3,
   CheckCircle2,
+  XCircle,
   AlertTriangle,
   Save,
   Sparkles,
@@ -119,6 +120,17 @@ export default function EditSlipModal({
     setPotentialPayout(pot);
   }
 
+  function handleMakeAllLegsLost() {
+    setOverallStatus('LOST');
+    setLegs((prev) =>
+      prev.map((l) => ({
+        ...l,
+        status: 'LOST',
+      }))
+    );
+    setSettledPayout(0);
+  }
+
   async function handleSaveSlip(e) {
     e.preventDefault();
     try {
@@ -231,14 +243,24 @@ export default function EditSlipModal({
                 Quick 1-Click Settlement:
               </span>
             </div>
-            <button
-              type="button"
-              onClick={handleMakeAllLegsWon}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#00b074] hover:bg-[#0a873c] text-white text-xs font-extrabold transition shadow-xs cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Set All Legs to WON &amp; Recalculate</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleMakeAllLegsWon}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#00b074] hover:bg-[#0a873c] text-white text-xs font-extrabold transition shadow-xs cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Set All Legs to WON &amp; Recalculate</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleMakeAllLegsLost}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold transition shadow-xs cursor-pointer"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>Set All Legs to LOST</span>
+              </button>
+            </div>
           </div>
 
           {/* Master Slip Controls */}

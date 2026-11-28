@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Search, CheckCircle2, Clock, Ticket, Sparkles, Edit3 } from 'lucide-react';
+import { Search, CheckCircle2, Clock, Ticket, Sparkles, Edit3, XCircle } from 'lucide-react';
 import { adminApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/formatters';
@@ -93,10 +93,6 @@ export default function OrderDetail() {
 
   async function handleFlipTicketToWon() {
     if (!ticket || !canOverride) return;
-    if (!connectedAcc) {
-      setConnectModalOpen(true);
-      return;
-    }
     try {
       setLoading(true);
       setOverrideMsg('Updating lost/pending ticket to WON...');
@@ -169,6 +165,71 @@ export default function OrderDetail() {
         `Ticket #${ticket.ticket_number} has been updated to WON with settled payout ${formatCurrency(
           payoutVal
         )}!`
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleFlipTicketToLost() {
+    if (!ticket || !canOverride) return;
+    try {
+      setLoading(true);
+      setOverrideMsg('Updating won/pending ticket to LOST...');
+      try {
+        await adminApi.markTicketLost(ticket.ticket_number);
+      } catch {
+        await adminApi.syncTicket({
+          ticket_number: ticket.ticket_number,
+          stake: Number(ticket.stake || 100),
+          total_odds: Number(ticket.total_odds || 2),
+          potential_payout: Number(ticket.potential_payout || 0),
+          settled_payout: 0,
+          status: 'LOST',
+          selections: (ticket.selections || []).map((s) => ({
+            ...s,
+            status: 'LOST',
+            match_status: 'FT',
+          })),
+        });
+      }
+
+      const updatedSelections = (ticket.selections || []).map((s) => ({
+        ...s,
+        status: 'LOST',
+      }));
+
+      setTicket({
+        ...ticket,
+        status: 'LOST',
+        settled_payout: 0,
+        selections: updatedSelections,
+      });
+
+      // Also update in local orders list
+      try {
+        const localOrders = JSON.parse(
+          localStorage.getItem('betaura_admin_orders_state') || '[]'
+        );
+        const updatedList = localOrders.map((o) =>
+          o.id === ticket.ticket_number ? { ...o, status: 'LOST', payout: 0 } : o
+        );
+        localStorage.setItem(
+          'betaura_admin_orders_state',
+          JSON.stringify(updatedList)
+        );
+      } catch {
+        // ignore
+      }
+
+      setOverrideMsg(
+        `Ticket #${ticket.ticket_number} has been updated to LOST and payout reversed!`
+      );
+    } catch (err) {
+      setError(
+        `Failed to mark ticket as LOST: ${
+          err.response?.data?.detail || err.message
+        }`
       );
     } finally {
       setLoading(false);
@@ -304,6 +365,17 @@ export default function OrderDetail() {
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Update Lost Ticket to WON</span>
+                </button>
+              )}
+
+              {ticket.status === 'WON' && canOverride && (
+                <button
+                  type="button"
+                  onClick={handleFlipTicketToLost}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white px-4 py-2 text-xs font-extrabold shadow-xs transition cursor-pointer"
+                >
+                  <XCircle className="w-3.5 h-3.5" />
+                  <span>Update Ticket to LOST</span>
                 </button>
               )}
             </div>
