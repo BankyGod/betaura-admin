@@ -65,6 +65,10 @@ export const adminApi = {
     apiClient.get('/api/v1/admin/analytics', { params }),
   getAdminUsers: (limit = 500) =>
     apiClient.get('/api/v1/admin/users', { params: { limit } }),
+  getAdminTransactions: (params = {}) =>
+    apiClient.get('/api/v1/admin/transactions', { params }),
+  getUserTransactions: (userIdentifier, params = {}) =>
+    apiClient.get(`/api/v1/admin/users/${encodeURIComponent(userIdentifier)}/transactions`, { params }),
   createOrLookupUser: (payload) =>
     apiClient.post('/api/v1/admin/users/create-or-lookup', payload),
   manageUserAccount: (identifier, payload) =>

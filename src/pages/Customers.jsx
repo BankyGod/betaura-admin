@@ -15,6 +15,9 @@ import {
   PlusCircle,
   MinusCircle,
   Wallet,
+  ArrowDownRight,
+  ArrowUpRight,
+  Clock,
 } from 'lucide-react';
 import { adminApi } from '../api/endpoints';
 import { useAuth } from '../context/AuthContext';
@@ -54,6 +57,12 @@ export default function Customers() {
   const [selectedSubAdminCode, setSelectedSubAdminCode] = useState('');
   const [creditRetroactive, setCreditRetroactive] = useState(true);
   const [savingReferrer, setSavingReferrer] = useState(false);
+  const [activePlayerTab, setActivePlayerTab] = useState('overview');
+  const [playerTxs, setPlayerTxs] = useState([]);
+  const [playerTxSummary, setPlayerTxSummary] = useState(null);
+  const [loadingPlayerTxs, setLoadingPlayerTxs] = useState(false);
+  const [txTypeFilter, setTxTypeFilter] = useState('');
+  const [txStatusFilter, setTxStatusFilter] = useState('');
 
   const resolveReferrer = useCallback(
     (u, allUsers = []) => {
@@ -405,10 +414,34 @@ export default function Customers() {
     }
   }
 
+  const fetchPlayerTransactions = useCallback(async (playerId, type = '', status = '') => {
+    if (!playerId) return;
+    setLoadingPlayerTxs(true);
+    try {
+      const res = await adminApi.getUserTransactions(playerId, {
+        type: type || undefined,
+        status: status || undefined,
+        limit: 100,
+      });
+      setPlayerTxs(res.data?.items || []);
+      setPlayerTxSummary(res.data?.summary || null);
+    } catch (err) {
+      console.error('Failed to load player transactions:', err);
+    } finally {
+      setLoadingPlayerTxs(false);
+    }
+  }, []);
+
   function openPlayerDrawer(player) {
     setSelectedPlayer(player);
+    setActivePlayerTab('overview');
     setEditingReferrer(false);
     setSelectedSubAdminCode(player.referralInfo?.code || player.referred_by || '__DIRECT__');
+    setPlayerTxs([]);
+    setPlayerTxSummary(null);
+    setTxTypeFilter('');
+    setTxStatusFilter('');
+    fetchPlayerTransactions(player.id);
   }
 
   async function handleSaveReferrer() {
@@ -869,26 +902,32 @@ export default function Customers() {
         </div>
       </div>
 
-      {/* Player Referral Attribution Modal (Opens when Super Admin clicks on a user) */}
+      {/* Player Referral Attribution & Transaction Ledger Modal */}
       {selectedPlayer && (
         <div
-          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
           onClick={() => setSelectedPlayer(null)}
         >
           <div
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-5"
+            className="bg-white rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl border border-gray-100 max-h-[92vh] flex flex-col space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3">
+            {/* Modal Header */}
+            <div className="flex items-start justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#d9f3ea] text-[#00b074] flex items-center justify-center font-extrabold text-base">
+                <div className="w-11 h-11 rounded-2xl bg-[#d9f3ea] text-[#00b074] flex items-center justify-center font-extrabold text-base shrink-0">
                   {(selectedPlayer.name || 'P')[0].toUpperCase()}
                 </div>
                 <div>
-                  <h3 className="text-base font-extrabold text-gray-900">
-                    {selectedPlayer.name}
-                  </h3>
-                  <p className="text-xs text-gray-500">{selectedPlayer.phone}</p>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-extrabold text-gray-900">
+                      {selectedPlayer.name}
+                    </h3>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600">
+                      {selectedPlayer.levelName || `Level ${selectedPlayer.tier}`}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 font-mono">{selectedPlayer.phone}</p>
                 </div>
               </div>
               <button
@@ -900,144 +939,512 @@ export default function Customers() {
               </button>
             </div>
 
-            {/* Referred By / Sub-Admin Attribution Box */}
-            <div
-              className={`rounded-2xl p-4 border ${
-                selectedPlayer.referralInfo?.isDirect !== false
-                  ? 'bg-gray-50 border-gray-200'
-                  : 'bg-[#d9f3ea]/40 border-[#00b074]/30'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-                  Referred By (Sub-Admin)
-                </span>
-                <div className="flex items-center gap-1.5">
+            {/* Modal Tab Switcher */}
+            <div className="flex items-center gap-2 border-b border-gray-100 pb-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActivePlayerTab('overview')}
+                className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+                  activePlayerTab === 'overview'
+                    ? 'bg-gray-900 text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                <span>Account Overview</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePlayerTab('transactions');
+                  if (!playerTxs.length && !loadingPlayerTxs) {
+                    fetchPlayerTransactions(selectedPlayer.id, txTypeFilter, txStatusFilter);
+                  }
+                }}
+                className={`px-3.5 py-1.5 text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1.5 ${
+                  activePlayerTab === 'transactions'
+                    ? 'bg-[#00b074] text-white'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                <Wallet className="w-3.5 h-3.5" />
+                <span>Transaction History</span>
+                {playerTxs.length > 0 && (
                   <span
-                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                      selectedPlayer.referralInfo?.isDirect !== false
-                        ? 'bg-gray-200 text-gray-700'
-                        : 'bg-[#00b074] text-white'
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                      activePlayerTab === 'transactions'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-gray-200 text-gray-700'
                     }`}
                   >
-                    {selectedPlayer.referralInfo?.isDirect !== false
-                      ? 'Direct'
-                      : 'Sub-Admin Referral'}
+                    {playerTxs.length}
                   </span>
-                  {canManage && (
-                    <button
-                      type="button"
-                      onClick={() => setEditingReferrer(!editingReferrer)}
-                      className="px-2 py-0.5 text-[10px] font-bold rounded-lg border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 flex items-center gap-1 transition shadow-xs cursor-pointer"
-                      title="Change or reassign referral attribution"
-                    >
-                      <Edit3 className="w-2.5 h-2.5 text-[#00b074]" />
-                      <span>{editingReferrer ? 'Close' : 'Reassign'}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
+                )}
+              </button>
+            </div>
 
-              {editingReferrer ? (
-                <div className="mt-3 p-3 bg-white rounded-xl border border-gray-200 space-y-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
-                      Link Player to Sub-Admin:
-                    </label>
-                    <select
-                      value={selectedSubAdminCode}
-                      onChange={(e) => setSelectedSubAdminCode(e.target.value)}
-                      className="w-full text-xs font-bold rounded-lg border border-gray-300 p-2 bg-gray-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#00b074]"
-                    >
-                      <option value="__DIRECT__">Direct (No Referrer / Super Admin)</option>
-                      {Array.isArray(subAdmins) && subAdmins.length > 0 ? (
-                        subAdmins.map((sa) => {
-                          const code = sa.referral_code || `AURA-${(sa.username || '').toUpperCase()}`;
-                          return (
-                            <option key={sa.id || sa.username} value={code}>
-                              {sa.name || sa.username} (@{sa.username}) — Code: {code}
-                            </option>
-                          );
-                        })
-                      ) : (
-                        <>
-                          <option value="AURA-GREENLORD">Greenlord (@Greenlord)</option>
-                          <option value="AURA-BIZZY1">Bizzy1 (@Bizzy1)</option>
-                          <option value="AURA-KOOKO5CEDIS">Kooko5Cedis (@Kooko5Cedis)</option>
-                          <option value="AURA-LORD">Lord (@Lord)</option>
-                        </>
-                      )}
-                    </select>
-                  </div>
-
-                  <label className="flex items-center gap-2 text-[11px] font-bold text-gray-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={creditRetroactive}
-                      onChange={(e) => setCreditRetroactive(e.target.checked)}
-                      className="rounded border-gray-300 text-[#00b074] focus:ring-0"
-                    />
-                    <span>Credit retroactive commission (70%) on past deposits</span>
-                  </label>
-
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={savingReferrer}
-                      onClick={handleSaveReferrer}
-                      className="flex-1 py-1.5 px-3 bg-[#00b074] hover:bg-[#009260] text-white text-xs font-extrabold rounded-lg shadow-xs transition disabled:opacity-50 cursor-pointer"
-                    >
-                      {savingReferrer ? 'Saving...' : 'Confirm Assignment'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={savingReferrer}
-                      onClick={() => setEditingReferrer(false)}
-                      className="py-1.5 px-3 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-lg transition cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : selectedPlayer.referralInfo?.isDirect !== false ? (
-                <div className="flex items-center gap-2.5 mt-2">
-                  <UserCheck className="w-5 h-5 text-gray-500 shrink-0" />
-                  <div>
-                    <p className="text-sm font-extrabold text-gray-900">Direct</p>
-                    <p className="text-[11px] text-gray-500">
-                      This user signed up directly on BetAura without any referral code.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2 mt-2">
-                  <div className="flex items-center gap-2.5">
-                    <Link2 className="w-5 h-5 text-[#00b074] shrink-0" />
-                    <div>
-                      <p className="text-sm font-extrabold text-gray-900">
-                        {selectedPlayer.referralInfo?.subAdmin?.name ||
-                          selectedPlayer.referralInfo?.sourceLabel}
-                      </p>
-                      {selectedPlayer.referralInfo?.subAdmin?.username && (
-                        <p className="text-xs font-bold text-[#00b074]">
-                          @{selectedPlayer.referralInfo.subAdmin.username}
-                        </p>
-                      )}
+            {/* Modal Body (Scrollable) */}
+            <div className="overflow-y-auto flex-1 space-y-4 pr-1">
+              {activePlayerTab === 'overview' ? (
+                <>
+                  {/* Referred By / Sub-Admin Attribution Box */}
+                  <div
+                    className={`rounded-2xl p-4 border ${
+                      selectedPlayer.referralInfo?.isDirect !== false
+                        ? 'bg-gray-50 border-gray-200'
+                        : 'bg-[#d9f3ea]/40 border-[#00b074]/30'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
+                        Referred By (Sub-Admin)
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                            selectedPlayer.referralInfo?.isDirect !== false
+                              ? 'bg-gray-200 text-gray-700'
+                              : 'bg-[#00b074] text-white'
+                          }`}
+                        >
+                          {selectedPlayer.referralInfo?.isDirect !== false
+                            ? 'Direct'
+                            : 'Sub-Admin Referral'}
+                        </span>
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingReferrer(!editingReferrer)}
+                            className="px-2 py-0.5 text-[10px] font-bold rounded-lg border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 flex items-center gap-1 transition shadow-xs cursor-pointer"
+                            title="Change or reassign referral attribution"
+                          >
+                            <Edit3 className="w-2.5 h-2.5 text-[#00b074]" />
+                            <span>{editingReferrer ? 'Close' : 'Reassign'}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
+
+                    {editingReferrer ? (
+                      <div className="mt-3 p-3 bg-white rounded-xl border border-gray-200 space-y-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                            Link Player to Sub-Admin:
+                          </label>
+                          <select
+                            value={selectedSubAdminCode}
+                            onChange={(e) => setSelectedSubAdminCode(e.target.value)}
+                            className="w-full text-xs font-bold rounded-lg border border-gray-300 p-2 bg-gray-50 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#00b074]"
+                          >
+                            <option value="__DIRECT__">Direct (No Referrer / Super Admin)</option>
+                            {Array.isArray(subAdmins) && subAdmins.length > 0 ? (
+                              subAdmins.map((sa) => {
+                                const code = sa.referral_code || `AURA-${(sa.username || '').toUpperCase()}`;
+                                return (
+                                  <option key={sa.id || sa.username} value={code}>
+                                    {sa.name || sa.username} (@{sa.username}) — Code: {code}
+                                  </option>
+                                );
+                              })
+                            ) : (
+                              <>
+                                <option value="AURA-GREENLORD">Greenlord (@Greenlord)</option>
+                                <option value="AURA-BIZZY1">Bizzy1 (@Bizzy1)</option>
+                                <option value="AURA-KOOKO5CEDIS">Kooko5Cedis (@Kooko5Cedis)</option>
+                                <option value="AURA-LORD">Lord (@Lord)</option>
+                              </>
+                            )}
+                          </select>
+                        </div>
+
+                        <label className="flex items-center gap-2 text-[11px] font-bold text-gray-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={creditRetroactive}
+                            onChange={(e) => setCreditRetroactive(e.target.checked)}
+                            className="rounded border-gray-300 text-[#00b074] focus:ring-0"
+                          />
+                          <span>Credit retroactive commission (70%) on past deposits</span>
+                        </label>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={savingReferrer}
+                            onClick={handleSaveReferrer}
+                            className="flex-1 py-1.5 px-3 bg-[#00b074] hover:bg-[#009260] text-white text-xs font-extrabold rounded-lg shadow-xs transition disabled:opacity-50 cursor-pointer"
+                          >
+                            {savingReferrer ? 'Saving...' : 'Confirm Assignment'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingReferrer}
+                            onClick={() => setEditingReferrer(false)}
+                            className="py-1.5 px-3 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-lg transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : selectedPlayer.referralInfo?.isDirect !== false ? (
+                      <div className="flex items-center gap-2.5 mt-2">
+                        <UserCheck className="w-5 h-5 text-gray-500 shrink-0" />
+                        <div>
+                          <p className="text-sm font-extrabold text-gray-900">Direct</p>
+                          <p className="text-[11px] text-gray-500">
+                            This user signed up directly on BetAura without any referral code.
+                          </p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2 mt-2">
+                        <div className="flex items-center gap-2.5">
+                          <Link2 className="w-5 h-5 text-[#00b074] shrink-0" />
+                          <div>
+                            <p className="text-sm font-extrabold text-gray-900">
+                              {selectedPlayer.referralInfo?.subAdmin?.name ||
+                                selectedPlayer.referralInfo?.sourceLabel}
+                            </p>
+                            {selectedPlayer.referralInfo?.subAdmin?.username && (
+                              <p className="text-xs font-bold text-[#00b074]">
+                                @{selectedPlayer.referralInfo.subAdmin.username}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#00b074]/20 text-[11px]">
+                          <div>
+                            <span className="text-gray-400 block">Referral Code Used</span>
+                            <span className="font-extrabold text-gray-900">
+                              {selectedPlayer.referralInfo?.code || selectedPlayer.referredBy}
+                            </span>
+                          </div>
+                          {selectedPlayer.referralInfo?.subAdmin?.phone && (
+                            <div>
+                              <span className="text-gray-400 block">Sub-Admin Phone</span>
+                              <span className="font-bold text-gray-800">
+                                {selectedPlayer.referralInfo.subAdmin.phone}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#00b074]/20 text-[11px]">
-                    <div>
-                      <span className="text-gray-400 block">Referral Code Used</span>
-                      <span className="font-extrabold text-gray-900">
-                        {selectedPlayer.referralInfo?.code || selectedPlayer.referredBy}
+
+                  {/* Account Summary Details */}
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    {selectedPlayer.nationalId && (
+                      <div className="rounded-xl bg-[#22D3EE]/10 border border-[#22D3EE]/20 p-3 col-span-2">
+                        <span className="text-[10px] text-[#0E7490] font-black uppercase tracking-wider block">
+                          Ghana Card / National ID
+                        </span>
+                        <span className="text-xs font-mono font-bold text-gray-900 mt-0.5 block">
+                          {selectedPlayer.nationalId}
+                        </span>
+                      </div>
+                    )}
+                    <div className="rounded-xl bg-gray-50 p-3 col-span-2 sm:col-span-1 flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] text-gray-400 uppercase font-bold block">
+                          Wallet Balance
+                        </span>
+                        <span className="text-sm font-extrabold text-[#00b074] mt-0.5 block">
+                          {formatCurrency(selectedPlayer.balance)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setFundTarget(selectedPlayer)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#00b074] hover:bg-[#0a873c] text-white px-3 py-1.5 text-xs font-extrabold transition shadow-xs cursor-pointer"
+                          title="Fund Punter Wallet"
+                        >
+                          <PlusCircle className="w-3.5 h-3.5" />
+                          <span>Fund</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeductTarget(selectedPlayer)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 text-xs font-extrabold transition shadow-xs cursor-pointer"
+                          title="Deduct Money from Punter Wallet"
+                        >
+                          <MinusCircle className="w-3.5 h-3.5" />
+                          <span>Deduct</span>
+                        </button>
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 p-3">
+                      <span className="text-[10px] text-gray-400 uppercase font-bold block">
+                        Account Level
+                      </span>
+                      <span className="text-sm font-extrabold text-[#2d9cdb] mt-0.5 block">
+                        {selectedPlayer.levelName || `Level ${selectedPlayer.tier}`}
                       </span>
                     </div>
-                    {selectedPlayer.referralInfo?.subAdmin?.phone && (
-                      <div>
-                        <span className="text-gray-400 block">Sub-Admin Phone</span>
-                        <span className="font-bold text-gray-800">
-                          {selectedPlayer.referralInfo.subAdmin.phone}
+                    <div className="rounded-xl bg-gray-50 p-3">
+                      <span className="text-[10px] text-gray-400 uppercase font-bold block">
+                        Status
+                      </span>
+                      <span className="text-xs font-extrabold text-gray-800 mt-0.5 block">
+                        {selectedPlayer.status}
+                      </span>
+                    </div>
+                    <div className="rounded-xl bg-gray-50 p-3">
+                      <span className="text-[10px] text-gray-400 uppercase font-bold block">
+                        People Referred
+                      </span>
+                      <span className="text-xs font-extrabold text-gray-800 mt-0.5 block">
+                        {selectedPlayer.referred} user{selectedPlayer.referred === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Financial Lifetime Summary Box */}
+                  <div className="rounded-2xl border border-gray-100 bg-gray-50/70 p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-500">
+                        Financial Summary Ledger
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivePlayerTab('transactions');
+                          if (!playerTxs.length && !loadingPlayerTxs) {
+                            fetchPlayerTransactions(selectedPlayer.id, txTypeFilter, txStatusFilter);
+                          }
+                        }}
+                        className="text-xs font-bold text-[#00b074] hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <span>View Full Ledger</span>
+                        <span>&rarr;</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="bg-white rounded-xl p-2.5 border border-gray-100">
+                        <span className="text-[10px] text-gray-400 uppercase font-bold block">
+                          Deposited
                         </span>
+                        <span className="text-xs font-extrabold text-emerald-600 mt-0.5 block">
+                          {formatCurrency(playerTxSummary?.total_deposited || 0)}
+                        </span>
+                      </div>
+                      <div className="bg-white rounded-xl p-2.5 border border-gray-100">
+                        <span className="text-[10px] text-gray-400 uppercase font-bold block">
+                          Staked
+                        </span>
+                        <span className="text-xs font-extrabold text-amber-600 mt-0.5 block">
+                          {formatCurrency(playerTxSummary?.total_staked || 0)}
+                        </span>
+                      </div>
+                      <div className="bg-white rounded-xl p-2.5 border border-gray-100">
+                        <span className="text-[10px] text-gray-400 uppercase font-bold block">
+                          Won / Payout
+                        </span>
+                        <span className="text-xs font-extrabold text-[#00b074] mt-0.5 block">
+                          {formatCurrency(playerTxSummary?.total_payout || 0)}
+                        </span>
+                      </div>
+                      <div className="bg-white rounded-xl p-2.5 border border-gray-100">
+                        <span className="text-[10px] text-gray-400 uppercase font-bold block">
+                          Withdrawn
+                        </span>
+                        <span className="text-xs font-extrabold text-rose-600 mt-0.5 block">
+                          {formatCurrency(playerTxSummary?.total_withdrawn || 0)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                /* Transaction History Tab */
+                <div className="space-y-4">
+                  {/* Summary Bar */}
+                  {playerTxSummary && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-2.5">
+                        <span className="text-[10px] font-bold text-emerald-700 uppercase block">
+                          Deposited
+                        </span>
+                        <span className="text-xs font-extrabold text-emerald-900 mt-0.5 block">
+                          {formatCurrency(playerTxSummary.total_deposited)}
+                        </span>
+                      </div>
+                      <div className="rounded-xl bg-amber-50 border border-amber-100 p-2.5">
+                        <span className="text-[10px] font-bold text-amber-700 uppercase block">
+                          Staked
+                        </span>
+                        <span className="text-xs font-extrabold text-amber-900 mt-0.5 block">
+                          {formatCurrency(playerTxSummary.total_staked)}
+                        </span>
+                      </div>
+                      <div className="rounded-xl bg-teal-50 border border-teal-100 p-2.5">
+                        <span className="text-[10px] font-bold text-teal-700 uppercase block">
+                          Won Payouts
+                        </span>
+                        <span className="text-xs font-extrabold text-teal-900 mt-0.5 block">
+                          {formatCurrency(playerTxSummary.total_payout)}
+                        </span>
+                      </div>
+                      <div className="rounded-xl bg-rose-50 border border-rose-100 p-2.5">
+                        <span className="text-[10px] font-bold text-rose-700 uppercase block">
+                          Withdrawn
+                        </span>
+                        <span className="text-xs font-extrabold text-rose-900 mt-0.5 block">
+                          {formatCurrency(playerTxSummary.total_withdrawn)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Filter Toolbar */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-gray-50 p-2.5 rounded-xl border border-gray-100">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={txTypeFilter}
+                        onChange={(e) => {
+                          setTxTypeFilter(e.target.value);
+                          fetchPlayerTransactions(selectedPlayer.id, e.target.value, txStatusFilter);
+                        }}
+                        className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700"
+                      >
+                        <option value="">All Types</option>
+                        <option value="DEPOSIT">Deposits</option>
+                        <option value="WITHDRAWAL">Withdrawals</option>
+                        <option value="STAKE">Bets / Stakes</option>
+                        <option value="PAYOUT">Wins / Payouts</option>
+                        <option value="BONUS">Bonuses</option>
+                        <option value="ADJUSTMENT">Adjustments</option>
+                      </select>
+
+                      <select
+                        value={txStatusFilter}
+                        onChange={(e) => {
+                          setTxStatusFilter(e.target.value);
+                          fetchPlayerTransactions(selectedPlayer.id, txTypeFilter, e.target.value);
+                        }}
+                        className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-gray-700"
+                      >
+                        <option value="">All Statuses</option>
+                        <option value="SUCCESS">SUCCESS</option>
+                        <option value="PENDING">PENDING</option>
+                        <option value="FAILED">FAILED</option>
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        fetchPlayerTransactions(selectedPlayer.id, txTypeFilter, txStatusFilter)
+                      }
+                      disabled={loadingPlayerTxs}
+                      className="p-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-100 text-gray-600 transition flex items-center gap-1 text-xs cursor-pointer"
+                      title="Refresh Transactions"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${loadingPlayerTxs ? 'animate-spin' : ''}`} />
+                      <span>Refresh</span>
+                    </button>
+                  </div>
+
+                  {/* Transactions Table */}
+                  <div className="rounded-xl border border-gray-100 overflow-hidden">
+                    {loadingPlayerTxs ? (
+                      <div className="py-12 text-center text-xs text-gray-400">
+                        <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#00b074]" />
+                        Loading transaction history...
+                      </div>
+                    ) : playerTxs.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-gray-400">
+                        No transactions recorded for this punter matching the selected filters.
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto max-h-[45vh]">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-gray-50 text-[10px] uppercase font-bold text-gray-400 border-b border-gray-100 sticky top-0">
+                            <tr>
+                              <th className="py-2.5 px-3">Date</th>
+                              <th className="py-2.5 px-3">Type</th>
+                              <th className="py-2.5 px-3 text-right">Amount</th>
+                              <th className="py-2.5 px-3 text-right">Balance</th>
+                              <th className="py-2.5 px-3">Reference / Provider</th>
+                              <th className="py-2.5 px-3 text-center">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100 font-medium">
+                            {playerTxs.map((tx) => {
+                              const isPositive = Number(tx.amount) > 0;
+                              return (
+                                <tr key={tx.id} className="hover:bg-gray-50/80 transition">
+                                  <td className="py-2 px-3 text-gray-500 whitespace-nowrap font-mono text-[11px]">
+                                    {tx.created_at
+                                      ? new Date(tx.created_at).toLocaleString('en-GB', {
+                                          month: 'short',
+                                          day: 'numeric',
+                                          hour: '2-digit',
+                                          minute: '2-digit',
+                                        })
+                                      : '—'}
+                                  </td>
+                                  <td className="py-2 px-3 whitespace-nowrap">
+                                    <span
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                        tx.type === 'DEPOSIT'
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : tx.type === 'WITHDRAWAL'
+                                          ? 'bg-rose-100 text-rose-800'
+                                          : tx.type === 'STAKE'
+                                          ? 'bg-amber-100 text-amber-800'
+                                          : tx.type === 'PAYOUT'
+                                          ? 'bg-teal-100 text-teal-800'
+                                          : tx.type === 'BONUS'
+                                          ? 'bg-purple-100 text-purple-800'
+                                          : 'bg-gray-100 text-gray-700'
+                                      }`}
+                                    >
+                                      {isPositive ? (
+                                        <ArrowDownRight className="w-2.5 h-2.5" />
+                                      ) : (
+                                        <ArrowUpRight className="w-2.5 h-2.5" />
+                                      )}
+                                      {tx.type}
+                                    </span>
+                                  </td>
+                                  <td
+                                    className={`py-2 px-3 text-right font-extrabold font-mono whitespace-nowrap ${
+                                      isPositive ? 'text-emerald-600' : 'text-rose-600'
+                                    }`}
+                                  >
+                                    {isPositive ? '+' : ''}
+                                    {formatCurrency(tx.amount)}
+                                  </td>
+                                  <td className="py-2 px-3 text-right text-gray-600 font-mono whitespace-nowrap text-[11px]">
+                                    {formatCurrency(tx.balance_after)}
+                                  </td>
+                                  <td className="py-2 px-3 text-gray-500 text-[11px] max-w-[180px] truncate">
+                                    <span className="font-mono text-gray-800 block truncate" title={tx.reference}>
+                                      {tx.reference}
+                                    </span>
+                                    <span className="text-[10px] text-gray-400 block truncate">
+                                      {tx.external_provider || 'INTERNAL'}
+                                    </span>
+                                  </td>
+                                  <td className="py-2 px-3 text-center whitespace-nowrap">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                        tx.status === 'SUCCESS'
+                                          ? 'bg-emerald-100 text-emerald-700'
+                                          : tx.status === 'PENDING'
+                                          ? 'bg-amber-100 text-amber-700'
+                                          : 'bg-rose-100 text-rose-700'
+                                      }`}
+                                    >
+                                      {tx.status}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       </div>
                     )}
                   </div>
@@ -1045,79 +1452,12 @@ export default function Customers() {
               )}
             </div>
 
-            {/* Account Summary Details */}
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              {selectedPlayer.nationalId && (
-                <div className="rounded-xl bg-[#22D3EE]/10 border border-[#22D3EE]/20 p-3 col-span-2">
-                  <span className="text-[10px] text-[#0E7490] font-black uppercase tracking-wider block">
-                    Ghana Card / National ID
-                  </span>
-                  <span className="text-xs font-mono font-bold text-gray-900 mt-0.5 block">
-                    {selectedPlayer.nationalId}
-                  </span>
-                </div>
-              )}
-              <div className="rounded-xl bg-gray-50 p-3 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] text-gray-400 uppercase font-bold block">
-                    Wallet Balance
-                  </span>
-                  <span className="text-sm font-extrabold text-[#00b074] mt-0.5 block">
-                    {formatCurrency(selectedPlayer.balance)}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setFundTarget(selectedPlayer)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#00b074] hover:bg-[#0a873c] text-white px-3 py-1.5 text-xs font-extrabold transition shadow-xs cursor-pointer"
-                    title="Fund Punter Wallet"
-                  >
-                    <PlusCircle className="w-3.5 h-3.5" />
-                    <span>Fund</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeductTarget(selectedPlayer)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-3 py-1.5 text-xs font-extrabold transition shadow-xs cursor-pointer"
-                    title="Deduct Money from Punter Wallet"
-                  >
-                    <MinusCircle className="w-3.5 h-3.5" />
-                    <span>Deduct</span>
-                  </button>
-                </div>
-              </div>
-              <div className="rounded-xl bg-gray-50 p-3">
-                <span className="text-[10px] text-gray-400 uppercase font-bold block">
-                  Account Level
-                </span>
-                <span className="text-sm font-extrabold text-[#2d9cdb] mt-0.5 block">
-                  {selectedPlayer.levelName || `Level ${selectedPlayer.tier}`}
-                </span>
-              </div>
-              <div className="rounded-xl bg-gray-50 p-3">
-                <span className="text-[10px] text-gray-400 uppercase font-bold block">
-                  Status
-                </span>
-                <span className="text-xs font-extrabold text-gray-800 mt-0.5 block">
-                  {selectedPlayer.status}
-                </span>
-              </div>
-              <div className="rounded-xl bg-gray-50 p-3">
-                <span className="text-[10px] text-gray-400 uppercase font-bold block">
-                  People Referred
-                </span>
-                <span className="text-xs font-extrabold text-gray-800 mt-0.5 block">
-                  {selectedPlayer.referred} user{selectedPlayer.referred === 1 ? '' : 's'}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-1">
+            {/* Modal Footer */}
+            <div className="flex justify-end pt-2 border-t border-gray-100 shrink-0">
               <button
                 type="button"
                 onClick={() => setSelectedPlayer(null)}
-                className="rounded-xl bg-gray-900 hover:bg-gray-800 text-white px-5 py-2 text-xs font-bold transition"
+                className="rounded-xl bg-gray-900 hover:bg-gray-800 text-white px-5 py-2 text-xs font-bold transition cursor-pointer"
               >
                 Close
               </button>
