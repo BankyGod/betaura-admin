@@ -123,10 +123,52 @@ export default function EditSlipModal({
   function handleMakeAllLegsLost() {
     setOverallStatus('LOST');
     setLegs((prev) =>
-      prev.map((l) => ({
-        ...l,
-        status: 'LOST',
-      }))
+      prev.map((l) => {
+        let sh = Number(l.score_home || 0);
+        let sa = Number(l.score_away || 0);
+        const oNorm = String(l.outcome_name || '').toUpperCase().trim();
+        const mNorm = String(l.market_name || '').toUpperCase().trim();
+
+        // Automatically modify the score so the market actually lost
+        if (oNorm === '2' || oNorm === 'AWAY' || oNorm.includes('AWAY')) {
+          if (sa > sh) {
+            sa = sh; // e.g. 2:3 becomes 2:2 draw so Away doesn't win
+          }
+        } else if (oNorm === '1' || oNorm === 'HOME' || oNorm.includes('HOME')) {
+          if (sh > sa) {
+            sh = sa; // e.g. 2:1 becomes 1:1 draw so Home doesn't win
+          }
+        } else if (oNorm === 'X' || oNorm === 'DRAW' || oNorm === 'TIE') {
+          if (sh === sa) {
+            sh += 1; // Break draw
+          }
+        } else if (mNorm.includes('CORRECT SCORE')) {
+          if (sa > 0) sa -= 1;
+          else sh += 1;
+        } else if (mNorm.includes('OVER') || oNorm.includes('OVER')) {
+          sh = 1;
+          sa = 1; // Under 2.5
+        } else if (mNorm.includes('UNDER') || oNorm.includes('UNDER')) {
+          sh = 2;
+          sa = 2; // Over
+        } else if (mNorm.includes('GG') || mNorm.includes('BOTH TEAMS') || oNorm === 'YES') {
+          sa = 0; // Clean sheet
+        } else if (oNorm === 'NO') {
+          if (sh === 0) sh = 1;
+          if (sa === 0) sa = 1;
+        } else {
+          if (sa > sh) sa = sh;
+          else if (sh > sa) sh = sa;
+          else sh += 1;
+        }
+
+        return {
+          ...l,
+          status: 'LOST',
+          score_home: sh,
+          score_away: sa,
+        };
+      })
     );
     setSettledPayout(0);
   }
