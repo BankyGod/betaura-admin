@@ -84,7 +84,7 @@ export default function WalletPage() {
 
   const handleApproveManualDeposit = async (dep) => {
     const ok = window.confirm(
-      `Confirm you have received ${formatCurrency(dep.amount)} from ${dep.username || dep.phone_number} (TxID: ${dep.transaction_id}) on Telecel Cash 050627490?\n\nApproving will credit their wallet AND add ${formatCurrency(dep.amount)} to your Manual Deposits card.`
+      `Confirm you have received ${formatCurrency(dep.amount)} from ${dep.username || dep.phone_number} (TxID: ${dep.transaction_id}) on Telecel Cash 0500627490?\n\nApproving will credit their wallet AND add ${formatCurrency(dep.amount)} to your Manual Deposits card.`
     );
     if (!ok) return;
     setProcessingDepId(dep.id);
@@ -386,7 +386,7 @@ export default function WalletPage() {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base sm:text-lg font-extrabold text-gray-900">
-                    Manual Mobile Money Deposits (Telecel 050627490)
+                    Manual Mobile Money Deposits (Telecel 0500627490)
                   </h3>
                   {manualSummary.pending_count > 0 && (
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 animate-pulse">
