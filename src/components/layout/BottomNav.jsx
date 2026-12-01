@@ -20,6 +20,7 @@ import {
   DollarSign,
   LogOut,
   MessageSquare,
+  Smartphone,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { adminApi } from '../../api/endpoints';
@@ -32,6 +33,7 @@ const primaryTabs = [
 ];
 
 const appMenuActions = [
+  { to: '/manual-deposits', label: 'Manual Deposits', icon: Smartphone, color: 'bg-cyan-50 text-cyan-700', superAdminOnly: true },
   { to: '/customer-care', label: 'Customer Support', icon: MessageSquare, color: 'bg-blue-50 text-[#2d9cdb]', perm: ['customer_support', 'broadcast_alerts', 'manage_subadmins'] },
   { to: '/customer-detail', label: 'KYC & Players', icon: UserCheck, color: 'bg-emerald-50 text-emerald-600', perm: ['manage_users', 'upgrade_kyc', 'create_customer'] },
   { to: '/custom-games', label: 'Create & Mix', icon: Sparkles, color: 'bg-emerald-50 text-[#0e9f47]', perm: ['create_games', 'mix_booking'] },
@@ -53,10 +55,14 @@ const appMenuActions = [
 export default function BottomNav() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [supportUnread, setSupportUnread] = useState(0);
+  const [pendingManualCount, setPendingManualCount] = useState(0);
   const navigate = useNavigate();
   const { admin, hasPermission, logoutAdmin } = useAuth();
+  const isSuperAdmin = Boolean(
+    admin?.isSuperAdmin || admin?.role === 'ROLE_SUPER_ADMIN'
+  );
 
-  // Poll for live unread customer support inquiries
+  // Poll for live unread customer support inquiries & pending manual deposits
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -70,14 +76,24 @@ export default function BottomNav() {
       } catch {
         // ignore transient errors
       }
+      if (isSuperAdmin) {
+        try {
+          const mRes = await adminApi.getManualDeposits({ status: 'PENDING', limit: 1 });
+          if (active && mRes.data?.summary) {
+            setPendingManualCount(Number(mRes.data.summary.pending_count || 0));
+          }
+        } catch {
+          // ignore
+        }
+      }
     };
     load();
-    const interval = setInterval(load, 5000);
+    const interval = setInterval(load, 8000);
     return () => {
       active = false;
       clearInterval(interval);
     };
-  }, []);
+  }, [isSuperAdmin]);
 
   function handleLogout() {
     setSheetOpen(false);
@@ -86,8 +102,9 @@ export default function BottomNav() {
   }
 
   const visibleActions = appMenuActions.filter((item) => {
+    if (item.superAdminOnly) return isSuperAdmin;
     if (!item.perm) return true;
-    if (admin?.isSuperAdmin || admin?.role === 'ROLE_SUPER_ADMIN') return true;
+    if (isSuperAdmin) return true;
     if (Array.isArray(item.perm)) {
       return item.perm.some((p) => hasPermission(p));
     }
@@ -124,6 +141,7 @@ export default function BottomNav() {
             <div className="grid grid-cols-3 gap-3 max-h-[60vh] overflow-y-auto">
               {visibleActions.map(({ to, label, icon: Icon, color }) => {
                 const isSupport = to === '/customer-care';
+                const isManualDep = to === '/manual-deposits';
                 return (
                   <button
                     key={to}
@@ -137,6 +155,11 @@ export default function BottomNav() {
                     {isSupport && supportUnread > 0 && (
                       <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-[#ff5b5b] text-white text-[9px] font-black shadow-xs">
                         {supportUnread > 99 ? '99+' : supportUnread}
+                      </span>
+                    )}
+                    {isManualDep && pendingManualCount > 0 && (
+                      <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black shadow-xs animate-pulse">
+                        {pendingManualCount > 99 ? '99+' : pendingManualCount}
                       </span>
                     )}
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${color}`}>
@@ -194,7 +217,7 @@ export default function BottomNav() {
               sheetOpen ? 'text-[#0e9f47]' : 'text-gray-400 hover:text-gray-700'
             }`}
           >
-            {supportUnread > 0 && (
+            {(supportUnread > 0 || pendingManualCount > 0) && (
               <span className="absolute top-0.5 right-4 w-2.5 h-2.5 rounded-full bg-[#ff5b5b] ring-2 ring-white animate-pulse" />
             )}
             <LayoutGrid className="w-5 h-5" />

@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Home,
@@ -17,11 +18,19 @@ import {
   ShieldCheck,
   DollarSign,
   LogOut,
+  Smartphone,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { adminApi } from '../../api/endpoints';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: Home, end: true, perm: 'view_dashboard' },
+  {
+    to: '/manual-deposits',
+    label: 'Manual Deposits',
+    icon: Smartphone,
+    superAdminOnly: true,
+  },
   {
     to: '/custom-games',
     label: 'Create & Mix Games',
@@ -81,6 +90,31 @@ const navItems = [
 export default function Sidebar({ onQuickAction }) {
   const { admin, hasPermission, logoutAdmin } = useAuth();
   const navigate = useNavigate();
+  const [pendingManualCount, setPendingManualCount] = useState(0);
+  const isSuperAdmin = Boolean(
+    admin?.isSuperAdmin || admin?.role === 'ROLE_SUPER_ADMIN'
+  );
+
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    let active = true;
+    const loadPending = async () => {
+      try {
+        const res = await adminApi.getManualDeposits({ status: 'PENDING', limit: 1 });
+        if (active && res.data?.summary) {
+          setPendingManualCount(Number(res.data.summary.pending_count || 0));
+        }
+      } catch {
+        // ignore transient polling errors
+      }
+    };
+    loadPending();
+    const timer = setInterval(loadPending, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isSuperAdmin]);
 
   function handleLogout() {
     logoutAdmin();
@@ -88,6 +122,7 @@ export default function Sidebar({ onQuickAction }) {
   }
 
   const visibleNavItems = navItems.filter((item) => {
+    if (item.superAdminOnly) return isSuperAdmin;
     if (!item.perm) return true;
     if (Array.isArray(item.perm)) {
       return item.perm.some((p) => hasPermission(p));
@@ -139,7 +174,12 @@ export default function Sidebar({ onQuickAction }) {
                     isActive ? 'text-[#00b074]' : 'text-gray-400 group-hover:text-gray-600'
                   }`}
                 />
-                <span>{label}</span>
+                <span className="flex-1 truncate">{label}</span>
+                {to === '/manual-deposits' && pendingManualCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black shadow-xs animate-pulse">
+                    {pendingManualCount > 99 ? '99+' : pendingManualCount}
+                  </span>
+                )}
               </>
             )}
           </NavLink>

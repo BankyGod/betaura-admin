@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   PlusCircle,
   Search,
@@ -23,6 +24,7 @@ import WithdrawalSuccessModal from '../components/modals/WithdrawalSuccessModal'
 import FundBetAccountModal from '../components/modals/FundBetAccountModal';
 
 export default function WalletPage() {
+  const navigate = useNavigate();
   const { admin, setConnectModalOpen } = useAuth();
   const isSuperAdmin = Boolean(
     admin?.isSuperAdmin || admin?.role === 'ROLE_SUPER_ADMIN'
@@ -268,6 +270,7 @@ export default function WalletPage() {
             manualFunds={data.manualFunds}
             manualFundsToday={data.manualFundsToday}
             pendingManualDeposits={data.pendingManualDeposits}
+            onOpenManualDeposits={() => navigate('/manual-deposits')}
             label={isSuperAdmin ? 'Total Balance' : 'Total Referral Earnings'}
             subLabel={isSuperAdmin ? 'Today' : 'Referral Bonus Today'}
             isSuperAdmin={isSuperAdmin}

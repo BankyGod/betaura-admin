@@ -18,6 +18,7 @@ import Login from './pages/Login';
 import CustomGames from './pages/CustomGames';
 import SubAdmins from './pages/SubAdmins';
 import SubAdminEarnings from './pages/SubAdminEarnings';
+import ManualDeposits from './pages/ManualDeposits';
 
 export default function App() {
   return (
@@ -27,6 +28,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route element={<AdminLayout />}>
             <Route path="/" element={<Home />} />
+            <Route path="/manual-deposits" element={<ManualDeposits />} />
             <Route path="/custom-games" element={<CustomGames />} />
             <Route path="/sub-admins" element={<SubAdmins />} />
             <Route path="/sub-admin-earnings" element={<SubAdminEarnings />} />

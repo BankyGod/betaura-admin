@@ -54,7 +54,7 @@ export default function Home() {
           label={isSuperAdmin ? 'Total Balance' : 'Referral Earnings'}
           subLabel={isSuperAdmin ? selectedPeriod : `${selectedPeriod} (From Referrals)`}
           onWithdraw={() => navigate(isSuperAdmin ? '/wallet' : '/referrals')}
-          onOpenManualDeposits={() => navigate('/wallet')}
+          onOpenManualDeposits={() => navigate('/manual-deposits')}
           isSuperAdmin={isSuperAdmin}
         />
         <EarningsSummary
@@ -165,7 +165,7 @@ export default function Home() {
               label={isSuperAdmin ? 'Total Balance' : 'Referral Earnings'}
               subLabel={isSuperAdmin ? selectedPeriod : `${selectedPeriod} (From Referrals)`}
               onWithdraw={() => navigate(isSuperAdmin ? '/wallet' : '/referrals')}
-              onOpenManualDeposits={() => navigate('/wallet')}
+              onOpenManualDeposits={() => navigate('/manual-deposits')}
               isSuperAdmin={isSuperAdmin}
             />
             <EarningsSummary
