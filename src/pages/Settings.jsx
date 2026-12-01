@@ -191,7 +191,7 @@ const CAPABILITY_ITEMS = [
   {
     key: 'view_payment_logs',
     title: 'Payment Gateway Logs',
-    desc: 'Inspect Paystack, Flutterwave, and MoMo webhook receipts',
+    desc: 'Inspect Crypto and Mobile Money payment receipts',
   },
 
   // Referrals

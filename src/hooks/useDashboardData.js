@@ -425,7 +425,7 @@ export function useDashboardData() {
   useEffect(() => {
     if (authReady) {
       loadDashboard();
-      // Auto-refresh every 15s to keep live Paystack wallet funds strictly accurate
+      // Auto-refresh every 15s to keep live wallet & approved manual deposits strictly accurate
       const timer = setInterval(() => {
         loadDashboard();
       }, 15000);

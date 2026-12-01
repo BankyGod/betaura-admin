@@ -230,7 +230,7 @@ const PERMISSION_META = [
     key: 'view_payment_logs',
     category: 'Wallet & Treasury',
     label: 'Payment Gateway Transaction Logs',
-    desc: 'Can inspect Paystack, Flutterwave, and Mobile Money API payment receipts and webhooks',
+    desc: 'Can inspect Crypto and Mobile Money payment receipts and logs',
   },
 
   // 8. Referral Program & Affiliate Commission
