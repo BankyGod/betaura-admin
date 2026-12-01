@@ -16,6 +16,11 @@ export function useDashboardData() {
     liveFundsToday: 0,
     liveFundsWeek: 0,
     liveFundsMonth: 0,
+    manualFunds: 0,
+    manualFundsToday: 0,
+    manualFundsWeek: 0,
+    manualFundsMonth: 0,
+    pendingManualDeposits: 0,
     bonusBalance: 0,
     currency: 'GH₵',
     todayGain: 0,
@@ -299,6 +304,11 @@ export function useDashboardData() {
           next.liveFundsToday = Number(ov.live_funds_today ?? 0);
           next.liveFundsWeek = Number(ov.live_funds_week ?? 0);
           next.liveFundsMonth = Number(ov.live_funds_month ?? 0);
+          next.manualFunds = Number(ov.manual_funds ?? 0);
+          next.manualFundsToday = Number(ov.manual_funds_today ?? 0);
+          next.manualFundsWeek = Number(ov.manual_funds_week ?? 0);
+          next.manualFundsMonth = Number(ov.manual_funds_month ?? 0);
+          next.pendingManualDeposits = Number(ov.pending_manual_deposits ?? 0);
           if (ov.earnings) {
             next.earnings = {
               today: Number(ov.earnings.today ?? 0),

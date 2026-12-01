@@ -1,5 +1,18 @@
 import { useState, useEffect, useCallback } from 'react';
-import { PlusCircle, Search, RefreshCw, ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import {
+  PlusCircle,
+  Search,
+  RefreshCw,
+  ArrowDownRight,
+  ArrowUpRight,
+  Smartphone,
+  CheckCircle2,
+  XCircle,
+  Eye,
+  Copy,
+  Check,
+  X,
+} from 'lucide-react';
 import BalanceCard from '../components/dashboard/BalanceCard';
 import RecentPayments from '../components/dashboard/RecentPayments';
 import { useDashboardData } from '../hooks/useDashboardData';
@@ -36,6 +49,82 @@ export default function WalletPage() {
   const [txPage, setTxPage] = useState(0);
   const PAGE_SIZE = 50;
 
+  // Manual Mobile Money Deposits Verification Queue State
+  const [manualDeposits, setManualDeposits] = useState([]);
+  const [manualSummary, setManualSummary] = useState({
+    pending_count: 0,
+    approved_count: 0,
+    rejected_count: 0,
+    approved_total: 0,
+    approved_today: 0,
+  });
+  const [manualFilter, setManualFilter] = useState('PENDING');
+  const [loadingManual, setLoadingManual] = useState(false);
+  const [processingDepId, setProcessingDepId] = useState(null);
+  const [previewDeposit, setPreviewDeposit] = useState(null);
+  const [copiedTxId, setCopiedTxId] = useState(null);
+
+  const fetchManualDeposits = useCallback(async (statusFilter = 'PENDING') => {
+    setLoadingManual(true);
+    try {
+      const res = await adminApi.getManualDeposits({
+        status: statusFilter === 'ALL' ? undefined : statusFilter,
+        limit: 100,
+      });
+      setManualDeposits(res.data?.items || []);
+      if (res.data?.summary) {
+        setManualSummary(res.data.summary);
+      }
+    } catch (err) {
+      console.error('Failed to load manual deposits:', err);
+    } finally {
+      setLoadingManual(false);
+    }
+  }, []);
+
+  const handleApproveManualDeposit = async (dep) => {
+    const ok = window.confirm(
+      `Confirm you have received ${formatCurrency(dep.amount)} from ${dep.username || dep.phone_number} (TxID: ${dep.transaction_id}) on Telecel Cash 050627490?\n\nApproving will credit their wallet AND add ${formatCurrency(dep.amount)} to your Manual Deposits card.`
+    );
+    if (!ok) return;
+    setProcessingDepId(dep.id);
+    try {
+      const res = await adminApi.approveManualDeposit(dep.id);
+      setMsg(res.data?.message || `Approved manual deposit ${dep.reference}!`);
+      setPreviewDeposit(null);
+      await Promise.all([
+        fetchManualDeposits(manualFilter),
+        fetchPlatformTransactions(txPage, txSearch, txType, txStatus),
+        refresh(),
+      ]);
+    } catch (err) {
+      setMsg(`Error approving deposit: ${err.response?.data?.detail || err.message}`);
+    } finally {
+      setProcessingDepId(null);
+    }
+  };
+
+  const handleRejectManualDeposit = async (dep) => {
+    const reason = window.prompt(
+      `Enter rejection reason for ${dep.username || dep.phone_number} (${formatCurrency(dep.amount)} | TxID: ${dep.transaction_id}):`,
+      'Transaction ID or screenshot could not be verified on Telecel Cash.'
+    );
+    if (reason === null) return;
+    setProcessingDepId(dep.id);
+    try {
+      const res = await adminApi.rejectManualDeposit(dep.id, {
+        admin_notes: reason.trim() || undefined,
+      });
+      setMsg(res.data?.message || `Rejected manual deposit ${dep.reference}.`);
+      setPreviewDeposit(null);
+      await Promise.all([fetchManualDeposits(manualFilter), refresh()]);
+    } catch (err) {
+      setMsg(`Error rejecting deposit: ${err.response?.data?.detail || err.message}`);
+    } finally {
+      setProcessingDepId(null);
+    }
+  };
+
   const fetchPlatformTransactions = useCallback(
     async (page = 0, search = '', type = '', status = '') => {
       setLoadingTxs(true);
@@ -63,6 +152,12 @@ export default function WalletPage() {
       fetchPlatformTransactions(txPage, txSearch, txType, txStatus);
     }
   }, [isSuperAdmin, txPage, txType, txStatus, fetchPlatformTransactions]);
+
+  useEffect(() => {
+    if (isSuperAdmin) {
+      fetchManualDeposits(manualFilter);
+    }
+  }, [isSuperAdmin, manualFilter, fetchManualDeposits]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -170,6 +265,9 @@ export default function WalletPage() {
             todayGain={data.todayGain}
             liveFunds={data.liveFunds}
             liveFundsToday={data.liveFundsToday}
+            manualFunds={data.manualFunds}
+            manualFundsToday={data.manualFundsToday}
+            pendingManualDeposits={data.pendingManualDeposits}
             label={isSuperAdmin ? 'Total Balance' : 'Total Referral Earnings'}
             subLabel={isSuperAdmin ? 'Today' : 'Referral Bonus Today'}
             isSuperAdmin={isSuperAdmin}
@@ -276,6 +374,257 @@ export default function WalletPage() {
           />
         </div>
       </div>
+
+      {/* Super Admin Manual Mobile Money Deposits Verification Queue */}
+      {isSuperAdmin && (
+        <div className="bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-gray-100 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-cyan-50 border border-cyan-200 text-cyan-700 flex items-center justify-center shrink-0">
+                <Smartphone className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base sm:text-lg font-extrabold text-gray-900">
+                    Manual Mobile Money Deposits (Telecel 050627490)
+                  </h3>
+                  {manualSummary.pending_count > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 animate-pulse">
+                      {manualSummary.pending_count} Pending Review
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  Verify punter screenshot &amp; Transaction ID before approving. Funds ONLY enter your Manual Deposits card &amp; punter wallet upon approval.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                fetchManualDeposits(manualFilter);
+                refresh();
+              }}
+              disabled={loadingManual}
+              className="p-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-100 text-gray-700 transition flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingManual ? 'animate-spin text-cyan-600' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          {/* Summary Mini KPI Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3">
+              <span className="text-[10px] font-extrabold uppercase text-amber-700 block">
+                Pending Review
+              </span>
+              <span className="text-lg font-black text-amber-900 mt-0.5 block">
+                {manualSummary.pending_count}
+              </span>
+            </div>
+            <div className="rounded-xl bg-cyan-50 border border-cyan-200 p-3">
+              <span className="text-[10px] font-extrabold uppercase text-cyan-700 block">
+                Approved Total (Manual Card)
+              </span>
+              <span className="text-lg font-black text-cyan-900 mt-0.5 block">
+                {formatCurrency(manualSummary.approved_total)}
+              </span>
+            </div>
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+              <span className="text-[10px] font-extrabold uppercase text-emerald-700 block">
+                Approved Today
+              </span>
+              <span className="text-lg font-black text-emerald-900 mt-0.5 block">
+                {formatCurrency(manualSummary.approved_today)}
+              </span>
+            </div>
+            <div className="rounded-xl bg-gray-50 border border-gray-200 p-3">
+              <span className="text-[10px] font-extrabold uppercase text-gray-500 block">
+                Approved / Rejected
+              </span>
+              <span className="text-lg font-black text-gray-900 mt-0.5 block">
+                {manualSummary.approved_count} / {manualSummary.rejected_count}
+              </span>
+            </div>
+          </div>
+
+          {/* Status Filter Tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: 'PENDING', label: `Pending (${manualSummary.pending_count})` },
+              { id: 'APPROVED', label: `Approved (${manualSummary.approved_count})` },
+              { id: 'REJECTED', label: `Rejected (${manualSummary.rejected_count})` },
+              { id: 'ALL', label: 'All Submissions' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setManualFilter(tab.id)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                  manualFilter === tab.id
+                    ? 'bg-gray-900 text-white shadow-xs'
+                    : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Deposits Queue Table */}
+          <div className="rounded-xl border border-gray-100 overflow-hidden">
+            {loadingManual ? (
+              <div className="py-12 text-center text-xs text-gray-400">
+                <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-cyan-600" />
+                Loading manual deposit submissions...
+              </div>
+            ) : manualDeposits.length === 0 ? (
+              <div className="py-10 text-center text-xs text-gray-400">
+                No {manualFilter !== 'ALL' ? manualFilter.toLowerCase() : ''} manual deposits found.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-gray-50 text-[10px] uppercase font-bold text-gray-400 border-b border-gray-100">
+                    <tr>
+                      <th className="py-3 px-3.5">Submitted</th>
+                      <th className="py-3 px-3.5">Punter</th>
+                      <th className="py-3 px-3.5 text-right">Amount</th>
+                      <th className="py-3 px-3.5">Transaction ID &amp; Sender</th>
+                      <th className="py-3 px-3.5 text-center">Screenshot</th>
+                      <th className="py-3 px-3.5 text-center">Status</th>
+                      <th className="py-3 px-3.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 font-medium">
+                    {manualDeposits.map((dep) => {
+                      const isPending = dep.status === 'PENDING';
+                      const isProcessing = processingDepId === dep.id;
+                      return (
+                        <tr key={dep.id} className="hover:bg-gray-50/80 transition">
+                          <td className="py-3 px-3.5 text-gray-500 whitespace-nowrap font-mono text-[11px]">
+                            {dep.created_at
+                              ? new Date(dep.created_at).toLocaleString('en-GB', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : '—'}
+                            <span className="block text-[10px] text-gray-400">{dep.reference}</span>
+                          </td>
+                          <td className="py-3 px-3.5 whitespace-nowrap">
+                            <span className="font-extrabold text-gray-900 block">
+                              {dep.username || 'Punter'}
+                            </span>
+                            <span className="text-[11px] text-gray-400 font-mono block">
+                              {dep.phone_number || '—'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-3.5 text-right font-black font-mono text-sm text-gray-900 whitespace-nowrap">
+                            {formatCurrency(dep.amount)}
+                          </td>
+                          <td className="py-3 px-3.5 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono font-extrabold text-cyan-800 bg-cyan-50 border border-cyan-200 px-2 py-0.5 rounded">
+                                {dep.transaction_id}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(dep.transaction_id);
+                                  setCopiedTxId(dep.id);
+                                  setTimeout(() => setCopiedTxId(null), 1500);
+                                }}
+                                className="p-1 text-gray-400 hover:text-gray-700 cursor-pointer"
+                                title="Copy Transaction ID"
+                              >
+                                {copiedTxId === dep.id ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                            <span className="text-[10.5px] text-gray-500 block mt-0.5">
+                              From: <span className="font-mono font-bold">{dep.sender_phone || dep.phone_number}</span>
+                            </span>
+                          </td>
+                          <td className="py-3 px-3.5 text-center">
+                            {dep.screenshot_data ? (
+                              <button
+                                type="button"
+                                onClick={() => setPreviewDeposit(dep)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-gray-900 hover:bg-gray-800 text-white text-[11px] font-bold transition cursor-pointer shadow-xs"
+                              >
+                                <Eye className="w-3.5 h-3.5 text-cyan-300" />
+                                <span>View Proof</span>
+                              </button>
+                            ) : (
+                              <span className="text-gray-400 text-[11px]">None</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                                dep.status === 'APPROVED'
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : dep.status === 'REJECTED'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {dep.status}
+                            </span>
+                            {dep.admin_notes && (
+                              <span
+                                className="block text-[10px] text-gray-400 max-w-[140px] truncate mx-auto mt-0.5"
+                                title={dep.admin_notes}
+                              >
+                                {dep.admin_notes}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                            {isPending ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isProcessing}
+                                  onClick={() => handleApproveManualDeposit(dep)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#00b074] hover:bg-[#0a873c] text-white text-[11px] font-extrabold transition disabled:opacity-50 cursor-pointer shadow-xs"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>{isProcessing ? 'Saving...' : 'Approve'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isProcessing}
+                                  onClick={() => handleRejectManualDeposit(dep)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold transition disabled:opacity-50 cursor-pointer shadow-xs"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>Reject</span>
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-gray-400">
+                                {dep.reviewed_by ? `By ${dep.reviewed_by}` : 'Reviewed'}
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Platform Punters Transaction Ledger */}
       {isSuperAdmin && (
@@ -532,6 +881,85 @@ export default function WalletPage() {
           data={successWithdrawData}
           onClose={() => setSuccessWithdrawData(null)}
         />
+      )}
+
+      {/* Manual Deposit Proof Screenshot Lightbox Modal */}
+      {previewDeposit && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewDeposit(null)}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-hidden shadow-2xl flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gray-900 text-white px-5 py-4 flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-extrabold">
+                  Manual Deposit Proof — {previewDeposit.reference}
+                </h4>
+                <p className="text-xs text-gray-300 mt-0.5">
+                  {previewDeposit.username || previewDeposit.phone_number} •{' '}
+                  <strong className="text-cyan-300">{formatCurrency(previewDeposit.amount)}</strong> • TxID:{' '}
+                  <span className="font-mono text-white">{previewDeposit.transaction_id}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewDeposit(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto bg-gray-100 flex-1 flex items-center justify-center">
+              <img
+                src={previewDeposit.screenshot_data}
+                alt="Manual deposit proof screenshot"
+                className="max-h-[62vh] max-w-full rounded-xl border border-gray-300 shadow-md object-contain bg-white"
+              />
+            </div>
+
+            <div className="px-5 py-3.5 bg-white border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-gray-600">
+                Sender: <strong className="font-mono text-gray-900">{previewDeposit.sender_phone || previewDeposit.phone_number}</strong>{' '}
+                → Recipient: <strong className="font-mono text-gray-900">{previewDeposit.recipient_number} ({previewDeposit.recipient_name})</strong>
+              </div>
+              <div className="flex items-center gap-2">
+                {previewDeposit.status === 'PENDING' && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={processingDepId === previewDeposit.id}
+                      onClick={() => handleApproveManualDeposit(previewDeposit)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00b074] hover:bg-[#0a873c] text-white text-xs font-extrabold transition cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Approve &amp; Credit {formatCurrency(previewDeposit.amount)}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={processingDepId === previewDeposit.id}
+                      onClick={() => handleRejectManualDeposit(previewDeposit)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition cursor-pointer"
+                    >
+                      <XCircle className="w-4 h-4" />
+                      <span>Reject</span>
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setPreviewDeposit(null)}
+                  className="px-4 py-2 rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

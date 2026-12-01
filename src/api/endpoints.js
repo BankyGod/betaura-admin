@@ -189,4 +189,20 @@ export const adminApi = {
     apiClient.post('/api/v1/admin/deduct-connected-account', payload),
   adminWithdraw: (payload) =>
     apiClient.post('/api/v1/admin/withdraw-connected-account', payload),
+
+  // =========================================================================
+  // 10. Manual Mobile Money Deposits Verification Queue
+  // =========================================================================
+  getManualDeposits: (params = {}) =>
+    apiClient.get('/api/v1/admin/manual-deposits', { params }),
+  approveManualDeposit: (depositId, payload = {}) =>
+    apiClient.post(
+      `/api/v1/admin/manual-deposits/${encodeURIComponent(depositId)}/approve`,
+      payload
+    ),
+  rejectManualDeposit: (depositId, payload = {}) =>
+    apiClient.post(
+      `/api/v1/admin/manual-deposits/${encodeURIComponent(depositId)}/reject`,
+      payload
+    ),
 };

@@ -48,9 +48,13 @@ export default function Home() {
           todayGain={periodGain}
           liveFunds={data.liveFunds}
           liveFundsToday={data.liveFundsToday}
+          manualFunds={data.manualFunds}
+          manualFundsToday={data.manualFundsToday}
+          pendingManualDeposits={data.pendingManualDeposits}
           label={isSuperAdmin ? 'Total Balance' : 'Referral Earnings'}
           subLabel={isSuperAdmin ? selectedPeriod : `${selectedPeriod} (From Referrals)`}
           onWithdraw={() => navigate(isSuperAdmin ? '/wallet' : '/referrals')}
+          onOpenManualDeposits={() => navigate('/wallet')}
           isSuperAdmin={isSuperAdmin}
         />
         <EarningsSummary
@@ -155,9 +159,13 @@ export default function Home() {
               todayGain={periodGain}
               liveFunds={data.liveFunds}
               liveFundsToday={data.liveFundsToday}
+              manualFunds={data.manualFunds}
+              manualFundsToday={data.manualFundsToday}
+              pendingManualDeposits={data.pendingManualDeposits}
               label={isSuperAdmin ? 'Total Balance' : 'Referral Earnings'}
               subLabel={isSuperAdmin ? selectedPeriod : `${selectedPeriod} (From Referrals)`}
               onWithdraw={() => navigate(isSuperAdmin ? '/wallet' : '/referrals')}
+              onOpenManualDeposits={() => navigate('/wallet')}
               isSuperAdmin={isSuperAdmin}
             />
             <EarningsSummary
