@@ -77,7 +77,7 @@ const navItems = [
   },
   {
     to: '/customer-detail',
-    label: 'KYC & Players',
+    label: 'KYC Verification',
     icon: UserCheck,
     perm: ['manage_users', 'upgrade_kyc', 'create_customer'],
   },
@@ -91,18 +91,35 @@ export default function Sidebar({ onQuickAction }) {
   const { admin, hasPermission, logoutAdmin } = useAuth();
   const navigate = useNavigate();
   const [pendingManualCount, setPendingManualCount] = useState(0);
+  const [pendingKycCount, setPendingKycCount] = useState(0);
   const isSuperAdmin = Boolean(
     admin?.isSuperAdmin || admin?.role === 'ROLE_SUPER_ADMIN'
   );
 
   useEffect(() => {
-    if (!isSuperAdmin) return;
+    if (!isSuperAdmin && !hasPermission('upgrade_kyc') && !hasPermission('manage_users')) return;
     let active = true;
     const loadPending = async () => {
+      if (isSuperAdmin) {
+        try {
+          const res = await adminApi.getManualDeposits({ status: 'PENDING', limit: 1 });
+          if (active && res.data?.summary) {
+            setPendingManualCount(Number(res.data.summary.pending_count || 0));
+          }
+        } catch {
+          // ignore transient polling errors
+        }
+      }
       try {
-        const res = await adminApi.getManualDeposits({ status: 'PENDING', limit: 1 });
-        if (active && res.data?.summary) {
-          setPendingManualCount(Number(res.data.summary.pending_count || 0));
+        const kRes = await adminApi.getKycSubmissions({ status_filter: 'PENDING' });
+        if (active && kRes.data) {
+          const cnt =
+            typeof kRes.data.pending_count === 'number'
+              ? kRes.data.pending_count
+              : Array.isArray(kRes.data.submissions)
+              ? kRes.data.submissions.length
+              : 0;
+          setPendingKycCount(cnt);
         }
       } catch {
         // ignore transient polling errors
@@ -178,6 +195,11 @@ export default function Sidebar({ onQuickAction }) {
                 {to === '/manual-deposits' && pendingManualCount > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black shadow-xs animate-pulse">
                     {pendingManualCount > 99 ? '99+' : pendingManualCount}
+                  </span>
+                )}
+                {to === '/customer-detail' && pendingKycCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black shadow-xs animate-pulse">
+                    {pendingKycCount > 99 ? '99+' : pendingKycCount}
                   </span>
                 )}
               </>

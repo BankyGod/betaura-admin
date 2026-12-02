@@ -40,6 +40,7 @@ export default function App() {
             <Route path="/fixtures" element={<Fixtures />} />
             <Route path="/trading" element={<TradingDesk />} />
             <Route path="/customer-detail" element={<CustomerDetail />} />
+            <Route path="/kyc" element={<CustomerDetail />} />
             <Route path="/audit-logs" element={<AuditLogs />} />
             <Route path="/customer-care" element={<CustomerCare />} />
             <Route path="/live-sync" element={<LiveSync />} />

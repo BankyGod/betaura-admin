@@ -35,7 +35,7 @@ const primaryTabs = [
 const appMenuActions = [
   { to: '/manual-deposits', label: 'Manual Deposits', icon: Smartphone, color: 'bg-cyan-50 text-cyan-700', superAdminOnly: true },
   { to: '/customer-care', label: 'Customer Support', icon: MessageSquare, color: 'bg-blue-50 text-[#2d9cdb]', perm: ['customer_support', 'broadcast_alerts', 'manage_subadmins'] },
-  { to: '/customer-detail', label: 'KYC & Players', icon: UserCheck, color: 'bg-emerald-50 text-emerald-600', perm: ['manage_users', 'upgrade_kyc', 'create_customer'] },
+  { to: '/customer-detail', label: 'KYC Verification', icon: UserCheck, color: 'bg-emerald-50 text-emerald-600', perm: ['manage_users', 'upgrade_kyc', 'create_customer'] },
   { to: '/custom-games', label: 'Create & Mix', icon: Sparkles, color: 'bg-emerald-50 text-[#0e9f47]', perm: ['create_games', 'mix_booking'] },
   { to: '/orders', label: 'Bet Tickets', icon: ListOrdered, color: 'bg-emerald-50 text-[#0e9f47]', perm: 'override_tickets' },
   { to: '/order-detail', label: 'Ticket → WON', icon: FileText, color: 'bg-blue-50 text-[#2d9cdb]', perm: 'override_tickets' },
@@ -56,6 +56,7 @@ export default function BottomNav() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [supportUnread, setSupportUnread] = useState(0);
   const [pendingManualCount, setPendingManualCount] = useState(0);
+  const [pendingKycCount, setPendingKycCount] = useState(0);
   const navigate = useNavigate();
   const { admin, hasPermission, logoutAdmin } = useAuth();
   const isSuperAdmin = Boolean(
@@ -81,6 +82,22 @@ export default function BottomNav() {
           const mRes = await adminApi.getManualDeposits({ status: 'PENDING', limit: 1 });
           if (active && mRes.data?.summary) {
             setPendingManualCount(Number(mRes.data.summary.pending_count || 0));
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (isSuperAdmin || hasPermission('upgrade_kyc') || hasPermission('manage_users')) {
+        try {
+          const kRes = await adminApi.getKycSubmissions({ status_filter: 'PENDING' });
+          if (active && kRes.data) {
+            const cnt =
+              typeof kRes.data.pending_count === 'number'
+                ? kRes.data.pending_count
+                : Array.isArray(kRes.data.submissions)
+                ? kRes.data.submissions.length
+                : 0;
+            setPendingKycCount(cnt);
           }
         } catch {
           // ignore
@@ -142,6 +159,7 @@ export default function BottomNav() {
               {visibleActions.map(({ to, label, icon: Icon, color }) => {
                 const isSupport = to === '/customer-care';
                 const isManualDep = to === '/manual-deposits';
+                const isKyc = to === '/customer-detail';
                 return (
                   <button
                     key={to}
@@ -160,6 +178,11 @@ export default function BottomNav() {
                     {isManualDep && pendingManualCount > 0 && (
                       <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black shadow-xs animate-pulse">
                         {pendingManualCount > 99 ? '99+' : pendingManualCount}
+                      </span>
+                    )}
+                    {isKyc && pendingKycCount > 0 && (
+                      <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-black shadow-xs animate-pulse">
+                        {pendingKycCount > 99 ? '99+' : pendingKycCount}
                       </span>
                     )}
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${color}`}>
