@@ -24,8 +24,17 @@ export default function ManualDeposits() {
     admin?.isSuperAdmin || admin?.role === 'ROLE_SUPER_ADMIN'
   );
 
+  const [activeQueue, setActiveQueue] = useState('DEPOSITS'); // 'DEPOSITS' | 'TIER_FEES'
   const [deposits, setDeposits] = useState([]);
   const [summary, setSummary] = useState({
+    pending_count: 0,
+    approved_count: 0,
+    rejected_count: 0,
+    approved_total: 0,
+    approved_today: 0,
+  });
+  const [tierFees, setTierFees] = useState([]);
+  const [tierFeeSummary, setTierFeeSummary] = useState({
     pending_count: 0,
     approved_count: 0,
     rejected_count: 0,
@@ -51,19 +60,30 @@ export default function ManualDeposits() {
   const fetchDeposits = useCallback(async (filter = statusFilter, silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const res = await adminApi.getManualDeposits({
+      const params = {
         status: filter === 'ALL' ? undefined : filter,
         limit: 200,
-      });
-      setDeposits(res.data?.items || []);
-      if (res.data?.summary) {
-        setSummary(res.data.summary);
+      };
+      const [depRes, feeRes] = await Promise.allSettled([
+        adminApi.getManualDeposits(params),
+        adminApi.getTierFeePayments(params),
+      ]);
+      if (depRes.status === 'fulfilled') {
+        setDeposits(depRes.value.data?.items || []);
+        if (depRes.value.data?.summary) {
+          setSummary(depRes.value.data.summary);
+        }
       }
-    } catch (err) {
-      if (!silent) {
+      if (feeRes.status === 'fulfilled') {
+        setTierFees(feeRes.value.data?.items || []);
+        if (feeRes.value.data?.summary) {
+          setTierFeeSummary(feeRes.value.data.summary);
+        }
+      }
+      if (depRes.status === 'rejected' && feeRes.status === 'rejected' && !silent) {
         setBanner({
           type: 'error',
-          text: err.response?.data?.detail || err.message || 'Failed to load manual deposits.',
+          text: depRes.reason?.response?.data?.detail || depRes.reason?.message || 'Failed to load verification queues.',
         });
       }
     } finally {
@@ -80,45 +100,56 @@ export default function ManualDeposits() {
     return () => clearInterval(interval);
   }, [isSuperAdmin, statusFilter, fetchDeposits]);
 
+  const activeItems = activeQueue === 'TIER_FEES' ? tierFees : deposits;
+  const activeSummary = activeQueue === 'TIER_FEES' ? tierFeeSummary : summary;
+
   const filteredDeposits = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return deposits;
-    return deposits.filter((d) =>
+    if (!q) return activeItems;
+    return activeItems.filter((d) =>
       [
         d.username,
         d.phone_number,
         d.sender_phone,
         d.transaction_id,
         d.reference,
+        d.fee_label,
         String(d.amount),
       ]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
-  }, [deposits, searchQuery]);
+  }, [activeItems, searchQuery]);
 
   async function handleApprove(dep) {
+    const isTierFee = Boolean(dep.fee_type || activeQueue === 'TIER_FEES');
     const confirmed = window.confirm(
-      `Approve Manual Deposit?\n\nPunter: ${dep.username || dep.phone_number}\nAmount: ${formatCurrency(dep.amount)}\nTransaction ID: ${dep.transaction_id}\n\nConfirm you received this transfer on Telecel Cash 0500627490 (ERIC ASILEVI). Approving will credit the punter's wallet and add ${formatCurrency(dep.amount)} to your Manual Deposits balance card.`
+      isTierFee
+        ? `Approve ${dep.fee_label || 'Tier Clearance Fee'}?\n\nPunter: ${dep.username || dep.phone_number}\nUpgrade: Tier ${dep.from_tier} → Tier ${dep.target_tier}\nAmount: ${formatCurrency(dep.amount)}\nTransaction ID: ${dep.transaction_id}\n\nConfirm you received this transfer on Telecel Cash 0500627490 (ERIC ASILEVI). Approving will immediately upgrade the punter to Tier ${dep.target_tier}.`
+        : `Approve Manual Deposit?\n\nPunter: ${dep.username || dep.phone_number}\nAmount: ${formatCurrency(dep.amount)}\nTransaction ID: ${dep.transaction_id}\n\nConfirm you received this transfer on Telecel Cash 0500627490 (ERIC ASILEVI). Approving will credit the punter's wallet and add ${formatCurrency(dep.amount)} to your Manual Deposits balance card.`
     );
     if (!confirmed) return;
 
     setProcessingId(dep.id);
     setBanner(null);
     try {
-      const res = await adminApi.approveManualDeposit(dep.id);
+      const res = isTierFee
+        ? await adminApi.approveTierFeePayment(dep.id)
+        : await adminApi.approveManualDeposit(dep.id);
       setBanner({
         type: 'success',
         text:
           res.data?.message ||
-          `Approved ${dep.reference} (${formatCurrency(dep.amount)}) and credited wallet!`,
+          (isTierFee
+            ? `Approved ${dep.fee_label}! Upgraded player to Tier ${dep.target_tier}.`
+            : `Approved ${dep.reference} (${formatCurrency(dep.amount)}) and credited wallet!`),
       });
       setPreviewDep(null);
       await fetchDeposits(statusFilter);
     } catch (err) {
       setBanner({
         type: 'error',
-        text: err.response?.data?.detail || err.message || 'Failed to approve deposit.',
+        text: err.response?.data?.detail || err.message || 'Failed to approve submission.',
       });
     } finally {
       setProcessingId(null);
@@ -128,18 +159,22 @@ export default function ManualDeposits() {
   async function handleConfirmDeny(e) {
     e.preventDefault();
     if (!denyTarget) return;
+    const isTierFee = Boolean(denyTarget.fee_type || activeQueue === 'TIER_FEES');
 
     setProcessingId(denyTarget.id);
     setBanner(null);
     try {
-      const res = await adminApi.rejectManualDeposit(denyTarget.id, {
+      const payload = {
         admin_notes:
           denyReason.trim() ||
           'Transaction ID or screenshot could not be verified on Telecel Cash.',
-      });
+      };
+      const res = isTierFee
+        ? await adminApi.rejectTierFeePayment(denyTarget.id, payload)
+        : await adminApi.rejectManualDeposit(denyTarget.id, payload);
       setBanner({
         type: 'info',
-        text: res.data?.message || `Denied deposit ${denyTarget.reference}.`,
+        text: res.data?.message || `Denied ${denyTarget.reference}.`,
       });
       setDenyTarget(null);
       setPreviewDep(null);
@@ -147,7 +182,7 @@ export default function ManualDeposits() {
     } catch (err) {
       setBanner({
         type: 'error',
-        text: err.response?.data?.detail || err.message || 'Failed to deny deposit.',
+        text: err.response?.data?.detail || err.message || 'Failed to deny submission.',
       });
     } finally {
       setProcessingId(null);
@@ -230,15 +265,53 @@ export default function ManualDeposits() {
         </div>
       )}
 
+      {/* Queue Mode Switcher: Manual Wallet Deposits vs Tier Clearance Fees */}
+      <div className="grid grid-cols-2 gap-2.5 bg-white p-2 rounded-2xl border border-gray-100 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setActiveQueue('DEPOSITS')}
+          className={`py-2.5 px-4 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-2 cursor-pointer ${
+            activeQueue === 'DEPOSITS'
+              ? 'bg-[#0c4a6e] text-white shadow-xs'
+              : 'bg-gray-50 text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          <Smartphone className="w-4 h-4" />
+          <span>Manual Deposits</span>
+          {summary.pending_count > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-black">
+              {summary.pending_count}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveQueue('TIER_FEES')}
+          className={`py-2.5 px-4 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-2 cursor-pointer ${
+            activeQueue === 'TIER_FEES'
+              ? 'bg-[#00b074] text-white shadow-xs'
+              : 'bg-gray-50 text-gray-600 hover:bg-gray-100'
+          }`}
+        >
+          <ShieldCheck className="w-4 h-4" />
+          <span>Tier Upgrade Fees (300 / 500 / 1,000)</span>
+          {tierFeeSummary.pending_count > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-black animate-pulse">
+              {tierFeeSummary.pending_count}
+            </span>
+          )}
+        </button>
+      </div>
+
       {/* 4 Summary Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="rounded-2xl bg-gradient-to-br from-[#0c4a6e] to-[#082f49] p-4 text-white shadow-sm">
           <div className="flex items-center justify-between text-[11px] text-cyan-200 font-bold uppercase">
-            <span>Approved Manual Total</span>
+            <span>{activeQueue === 'TIER_FEES' ? 'Approved Tier Fees' : 'Approved Manual Total'}</span>
             <ShieldCheck className="w-4 h-4 text-cyan-300" />
           </div>
           <div className="mt-1.5 text-2xl font-black tracking-tight">
-            {formatCurrency(summary.approved_total)}
+            {formatCurrency(activeSummary.approved_total)}
           </div>
           <div className="mt-1 text-[11px] text-cyan-200/90 font-medium">
             Synced with Manual MoMo Card
@@ -251,7 +324,7 @@ export default function ManualDeposits() {
             <Clock className="w-4 h-4 text-amber-500" />
           </div>
           <div className="mt-1.5 text-2xl font-black text-gray-900">
-            {summary.pending_count}
+            {activeSummary.pending_count}
           </div>
           <div className="mt-1 text-[11px] text-gray-400">
             Awaiting Super Admin check
@@ -264,10 +337,10 @@ export default function ManualDeposits() {
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           </div>
           <div className="mt-1.5 text-2xl font-black text-emerald-700">
-            {formatCurrency(summary.approved_today)}
+            {formatCurrency(activeSummary.approved_today)}
           </div>
           <div className="mt-1 text-[11px] text-gray-400">
-            {summary.approved_count} total approved
+            {activeSummary.approved_count} total approved
           </div>
         </div>
 
@@ -277,10 +350,10 @@ export default function ManualDeposits() {
             <XCircle className="w-4 h-4 text-rose-500" />
           </div>
           <div className="mt-1.5 text-2xl font-black text-rose-700">
-            {summary.rejected_count}
+            {activeSummary.rejected_count}
           </div>
           <div className="mt-1 text-[11px] text-gray-400">
-            Zero balance added
+            {activeQueue === 'TIER_FEES' ? 'No tier upgraded' : 'Zero balance added'}
           </div>
         </div>
       </div>
@@ -289,9 +362,9 @@ export default function ManualDeposits() {
       <div className="bg-white rounded-2xl p-4 shadow-xs border border-gray-100 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { id: 'PENDING', label: `Pending (${summary.pending_count})` },
-            { id: 'APPROVED', label: `Approved (${summary.approved_count})` },
-            { id: 'REJECTED', label: `Denied (${summary.rejected_count})` },
+            { id: 'PENDING', label: `Pending (${activeSummary.pending_count})` },
+            { id: 'APPROVED', label: `Approved (${activeSummary.approved_count})` },
+            { id: 'REJECTED', label: `Denied (${activeSummary.rejected_count})` },
             { id: 'ALL', label: 'All' },
           ].map((tab) => (
             <button
@@ -368,6 +441,12 @@ export default function ManualDeposits() {
                       <div className="text-xs text-gray-500 font-mono truncate">
                         {dep.phone_number || '—'}
                       </div>
+                      {dep.fee_type && (
+                        <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-black uppercase">
+                          <span>{dep.fee_label}</span>
+                          <span>• Tier {dep.from_tier} → Tier {dep.target_tier}</span>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -518,7 +597,13 @@ export default function ManualDeposits() {
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00b074] hover:bg-[#0a873c] text-white text-xs font-extrabold transition shadow-xs disabled:opacity-50 cursor-pointer"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        <span>{isBusy ? 'Processing...' : 'Approve & Credit'}</span>
+                        <span>
+                          {isBusy
+                            ? 'Processing...'
+                            : dep.fee_type
+                            ? `Approve & Upgrade → Tier ${dep.target_tier}`
+                            : 'Approve & Credit'}
+                        </span>
                       </button>
                     </div>
                   ) : (
@@ -554,7 +639,7 @@ export default function ManualDeposits() {
             <div className="bg-gray-900 text-white px-5 py-4 flex items-center justify-between gap-3">
               <div>
                 <h4 className="text-sm font-extrabold">
-                  Deposit Proof — {previewDep.reference}
+                  {previewDep.fee_type ? `${previewDep.fee_label} Proof` : 'Deposit Proof'} — {previewDep.reference}
                 </h4>
                 <p className="text-xs text-gray-300 mt-0.5">
                   {previewDep.username || previewDep.phone_number} •{' '}
@@ -615,7 +700,11 @@ export default function ManualDeposits() {
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#00b074] hover:bg-[#0a873c] text-white text-xs font-extrabold transition cursor-pointer"
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      <span>Approve &amp; Credit {formatCurrency(previewDep.amount)}</span>
+                      <span>
+                        {previewDep.fee_type
+                          ? `Approve & Upgrade → Tier ${previewDep.target_tier}`
+                          : `Approve & Credit ${formatCurrency(previewDep.amount)}`}
+                      </span>
                     </button>
                   </>
                 )}

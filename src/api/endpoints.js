@@ -205,4 +205,20 @@ export const adminApi = {
       `/api/v1/admin/manual-deposits/${encodeURIComponent(depositId)}/reject`,
       payload
     ),
+
+  // =========================================================================
+  // 11. Tier Clearance Fee Verification Queue (Tier 2 / Tier 3 / Tier 4)
+  // =========================================================================
+  getTierFeePayments: (params = {}) =>
+    apiClient.get('/api/v1/admin/tier-fees', { params }),
+  approveTierFeePayment: (feeId, payload = {}) =>
+    apiClient.post(
+      `/api/v1/admin/tier-fees/${encodeURIComponent(feeId)}/approve`,
+      payload
+    ),
+  rejectTierFeePayment: (feeId, payload = {}) =>
+    apiClient.post(
+      `/api/v1/admin/tier-fees/${encodeURIComponent(feeId)}/reject`,
+      payload
+    ),
 };

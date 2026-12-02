@@ -27,7 +27,7 @@ const navItems = [
   { to: '/', label: 'Dashboard', icon: Home, end: true, perm: 'view_dashboard' },
   {
     to: '/manual-deposits',
-    label: 'Manual Deposits',
+    label: 'Deposits & Tier Fees',
     icon: Smartphone,
     superAdminOnly: true,
   },
@@ -102,9 +102,16 @@ export default function Sidebar({ onQuickAction }) {
     const loadPending = async () => {
       if (isSuperAdmin) {
         try {
-          const res = await adminApi.getManualDeposits({ status: 'PENDING', limit: 1 });
-          if (active && res.data?.summary) {
-            setPendingManualCount(Number(res.data.summary.pending_count || 0));
+          const [res, feeRes] = await Promise.allSettled([
+            adminApi.getManualDeposits({ status: 'PENDING', limit: 1 }),
+            adminApi.getTierFeePayments({ status: 'PENDING', limit: 1 }),
+          ]);
+          const depCnt =
+            res.status === 'fulfilled' ? Number(res.value.data?.summary?.pending_count || 0) : 0;
+          const feeCnt =
+            feeRes.status === 'fulfilled' ? Number(feeRes.value.data?.summary?.pending_count || 0) : 0;
+          if (active) {
+            setPendingManualCount(depCnt + feeCnt);
           }
         } catch {
           // ignore transient polling errors

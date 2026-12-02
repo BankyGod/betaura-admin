@@ -33,7 +33,7 @@ const primaryTabs = [
 ];
 
 const appMenuActions = [
-  { to: '/manual-deposits', label: 'Manual Deposits', icon: Smartphone, color: 'bg-cyan-50 text-cyan-700', superAdminOnly: true },
+  { to: '/manual-deposits', label: 'Deposits & Fees', icon: Smartphone, color: 'bg-cyan-50 text-cyan-700', superAdminOnly: true },
   { to: '/customer-care', label: 'Customer Support', icon: MessageSquare, color: 'bg-blue-50 text-[#2d9cdb]', perm: ['customer_support', 'broadcast_alerts', 'manage_subadmins'] },
   { to: '/customer-detail', label: 'KYC Verification', icon: UserCheck, color: 'bg-emerald-50 text-emerald-600', perm: ['manage_users', 'upgrade_kyc', 'create_customer'] },
   { to: '/custom-games', label: 'Create & Mix', icon: Sparkles, color: 'bg-emerald-50 text-[#0e9f47]', perm: ['create_games', 'mix_booking'] },
@@ -79,9 +79,16 @@ export default function BottomNav() {
       }
       if (isSuperAdmin) {
         try {
-          const mRes = await adminApi.getManualDeposits({ status: 'PENDING', limit: 1 });
-          if (active && mRes.data?.summary) {
-            setPendingManualCount(Number(mRes.data.summary.pending_count || 0));
+          const [mRes, fRes] = await Promise.allSettled([
+            adminApi.getManualDeposits({ status: 'PENDING', limit: 1 }),
+            adminApi.getTierFeePayments({ status: 'PENDING', limit: 1 }),
+          ]);
+          const depCnt =
+            mRes.status === 'fulfilled' ? Number(mRes.value.data?.summary?.pending_count || 0) : 0;
+          const feeCnt =
+            fRes.status === 'fulfilled' ? Number(fRes.value.data?.summary?.pending_count || 0) : 0;
+          if (active) {
+            setPendingManualCount(depCnt + feeCnt);
           }
         } catch {
           // ignore
