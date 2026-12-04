@@ -96,7 +96,7 @@ export default function BottomNav() {
       }
       if (isSuperAdmin || hasPermission('upgrade_kyc') || hasPermission('manage_users')) {
         try {
-          const kRes = await adminApi.getKycSubmissions({ status_filter: 'PENDING' });
+          const kRes = await adminApi.getKycSubmissions('PENDING');
           if (active && kRes.data) {
             const cnt =
               typeof kRes.data.pending_count === 'number'
