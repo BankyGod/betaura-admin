@@ -125,8 +125,8 @@ export default function ManualDeposits() {
     const isTierFee = Boolean(dep.fee_type || activeQueue === 'TIER_FEES');
     const confirmed = window.confirm(
       isTierFee
-        ? `Approve ${dep.fee_label || 'Tier Clearance Fee'}?\n\nPunter: ${dep.username || dep.phone_number}\nUpgrade: Tier ${dep.from_tier} → Tier ${dep.target_tier}\nAmount: ${formatCurrency(dep.amount)}\nTransaction ID: ${dep.transaction_id}\n\nConfirm you received this transfer on Telecel Cash 0500627490 (ERIC ASILEVI). Approving will immediately upgrade the punter to Tier ${dep.target_tier}.`
-        : `Approve Manual Deposit?\n\nPunter: ${dep.username || dep.phone_number}\nAmount: ${formatCurrency(dep.amount)}\nTransaction ID: ${dep.transaction_id}\n\nConfirm you received this transfer on Telecel Cash 0500627490 (ERIC ASILEVI). Approving will credit the punter's wallet and add ${formatCurrency(dep.amount)} to your Manual Deposits balance card.`
+        ? `Approve ${dep.fee_label || 'Tier Clearance Fee'}?\n\nPunter: ${dep.username || dep.phone_number}\nUpgrade: Tier ${dep.from_tier} → Tier ${dep.target_tier}\nAmount: ${formatCurrency(dep.amount)}\nTransaction ID: ${dep.transaction_id}\n\nConfirm you received this transfer on Telecel Cash 0509418063 (KWABENA NTIAMOAH). Approving will immediately upgrade the punter to Tier ${dep.target_tier}.`
+        : `Approve Manual Deposit?\n\nPunter: ${dep.username || dep.phone_number}\nAmount: ${formatCurrency(dep.amount)}\nTransaction ID: ${dep.transaction_id}\n\nConfirm you received this transfer on Telecel Cash 0509418063 (KWABENA NTIAMOAH). Approving will credit the punter's wallet and add ${formatCurrency(dep.amount)} to your Manual Deposits balance card.`
     );
     if (!confirmed) return;
 
@@ -227,7 +227,7 @@ export default function ManualDeposits() {
               )}
             </div>
             <p className="text-xs text-gray-400 mt-0.5">
-              Telecel Cash <strong className="text-gray-600 font-mono">0500627490</strong> (ERIC ASILEVI) • Verify screenshot &amp; Transaction ID before approving
+              Telecel Cash <strong className="text-gray-600 font-mono">0509418063</strong> (KWABENA NTIAMOAH) • Verify screenshot &amp; Transaction ID before approving
             </p>
           </div>
         </div>
@@ -409,7 +409,7 @@ export default function ManualDeposits() {
             No {statusFilter !== 'ALL' ? statusFilter.toLowerCase() : ''} manual deposits
           </h3>
           <p className="text-xs text-gray-400 max-w-sm mx-auto">
-            When punters in Ghana send funds to Telecel Cash 0500627490 and upload their screenshot &amp; Transaction ID, their submissions will appear right here for your approval.
+            When punters in Ghana send funds to Telecel Cash 0509418063 and upload their screenshot &amp; Transaction ID, their submissions will appear right here for your approval.
           </p>
         </div>
       ) : (
