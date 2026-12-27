@@ -294,7 +294,7 @@ export default function ManualDeposits() {
           }`}
         >
           <ShieldCheck className="w-4 h-4" />
-          <span>Tier Upgrade Fees (300 / 500 / 1,000)</span>
+          <span>Tier Upgrade Fees (300 / 500 / 1,000 / 2,000)</span>
           {tierFeeSummary.pending_count > 0 && (
             <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-black animate-pulse">
               {tierFeeSummary.pending_count}
